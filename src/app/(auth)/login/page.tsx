@@ -1,0 +1,17 @@
+import React from 'react';
+import { checkAuthProvidersAvailability } from '@/lib/auth/session';
+import { LoginFormClient } from '@/components/auth/LoginFormClient';
+
+export const metadata = { title: 'Sign In' };
+
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const sp = await searchParams;
+  const { googleEnabled } = await checkAuthProvidersAvailability();
+  const nextPath = sp.next && sp.next.startsWith('/') ? sp.next : '/dashboard';
+
+  return <LoginFormClient googleEnabled={googleEnabled} nextPath={nextPath} />;
+}

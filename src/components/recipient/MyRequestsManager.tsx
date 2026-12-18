@@ -1,0 +1,586 @@
+'use client';
+
+import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { CheckCircle2, Heart, Loader2, Plus } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
+import {
+  BLOOD_GROUPS,
+  DONATION_VERIFICATION_LABELS,
+  URGENCY_LABELS,
+  type LocationOption,
+} from '@/types/domain';
+import type { BloodGroup, DonationVerificationStatus, RequestUrgency } from '@/types/database';
+import { LocationSelector } from '@/components/common/LocationSelector';
+import { ContactRevealButton } from '@/components/common/ContactRevealButton';
+import { Button } from '@/components/ui/button';
+import { Input, Select, Textarea } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { formatDateTime, futureIsoDateTime } from '@/lib/utils/cn';
+
+interface RequestWithRelations {
+  id: string;
+  blood_group: BloodGroup;
+  units_required: number;
+  units_fulfilled: number;
+  patient_reference: string | null;
+  relationship_to_patient: 'self' | 'family' | 'friend' | 'other';
+  hospital_name: string;
+  hospital_address: string;
+  state: string;
+  district: string;
+  city: string;
+  required_by: string;
+  urgency: RequestUrgency;
+  contact_number: string;
+  additional_info: string | null;
+  status: string;
+  created_at: string;
+  responses: {
+    id: string;
+    donor_user_id: string;
+    status: string;
+    message: string | null;
+    share_contact_consent: boolean;
+    created_at: string;
+  }[];
+  donations: {
+    id: string;
+    donor_user_id: string;
+    units: number;
+    verification_status: DonationVerificationStatus;
+    thank_you_message: string | null;
+  }[];
+}
+
+interface MyRequestsManagerProps {
+  locations: LocationOption[];
+  defaultPhone: string;
+  defaultLocation: { state: string; district: string; city: string };
+  requests: RequestWithRelations[];
+}
+
+export function MyRequestsManager({
+  locations,
+  defaultPhone,
+  defaultLocation,
+  requests,
+}: MyRequestsManagerProps) {
+  const router = useRouter();
+  const [showCreate, setShowCreate] = useState(requests.length === 0);
+  const [bloodGroup, setBloodGroup] = useState<BloodGroup>('O+');
+  const [units, setUnits] = useState('1');
+  const [relationship, setRelationship] = useState<'self' | 'family' | 'friend' | 'other'>('family');
+  const [patientRef, setPatientRef] = useState('');
+  const [hospitalName, setHospitalName] = useState('');
+  const [hospitalAddress, setHospitalAddress] = useState('');
+  const [landmark, setLandmark] = useState('');
+  const [postalCode, setPostalCode] = useState('');
+  const [loc, setLoc] = useState(defaultLocation);
+  const [requiredBy, setRequiredBy] = useState(() => futureIsoDateTime(24));
+  const [urgency, setUrgency] = useState<RequestUrgency>('urgent');
+  const [contactNumber, setContactNumber] = useState(defaultPhone);
+  const [additionalInfo, setAdditionalInfo] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Donation confirmation modal/inline state
+  const [confirmTarget, setConfirmTarget] = useState<{
+    requestId: string;
+    donorUserId: string;
+  } | null>(null);
+  const [thankYouMsg, setThankYouMsg] = useState(
+    "Thank you for being someone's HERO. Your contribution made a difference."
+  );
+  const [confirmUnits, setConfirmUnits] = useState('1');
+  const [confirming, setConfirming] = useState(false);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+
+  async function handleCreateRequest(e: React.FormEvent) {
+    e.preventDefault();
+    setCreating(true);
+    setFormError(null);
+    try {
+      const res = await fetch('/api/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          blood_group: bloodGroup,
+          units_required: Number(units),
+          patient_reference: patientRef,
+          relationship_to_patient: relationship,
+          hospital_name: hospitalName,
+          hospital_address: hospitalAddress,
+          landmark,
+          postal_code: postalCode,
+          state: loc.state,
+          district: loc.district,
+          city: loc.city,
+          required_by: requiredBy,
+          urgency,
+          contact_number: contactNumber,
+          additional_info: additionalInfo,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFormError(json.error || 'Could not create blood request.');
+        return;
+      }
+      setHospitalName('');
+      setHospitalAddress('');
+      setPatientRef('');
+      setAdditionalInfo('');
+      setShowCreate(false);
+      router.refresh();
+    } catch {
+      setFormError('Network error creating request.');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleStatusChange(requestId: string, status: 'cancelled' | 'fulfilled') {
+    const supabase = createClient();
+    await supabase.from('blood_requests').update({ status }).eq('id', requestId);
+    router.refresh();
+  }
+
+  async function handleConfirmReceived(e: React.FormEvent) {
+    e.preventDefault();
+    if (!confirmTarget) return;
+    setConfirming(true);
+    setActionMsg(null);
+    try {
+      const res = await fetch('/api/donations/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'recipient_confirm',
+          request_id: confirmTarget.requestId,
+          donor_user_id: confirmTarget.donorUserId,
+          units: Number(confirmUnits),
+          thank_you_message: thankYouMsg,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setActionMsg(json.error || 'Failed to confirm donation.');
+      } else {
+        setActionMsg('Donation confirmed and appreciation message sent to the donor.');
+        setConfirmTarget(null);
+        router.refresh();
+      }
+    } catch {
+      setActionMsg('Network error confirming donation.');
+    } finally {
+      setConfirming(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-editorial text-2xl font-bold text-[#1F1D1A]">
+            Blood Requests &amp; Donor Confirmations
+          </h1>
+          <p className="text-sm text-[#59544E]">
+            Create requests for yourself or loved ones, coordinate with interested donors, and confirm when blood is received.
+          </p>
+        </div>
+        <Button type="button" onClick={() => setShowCreate((v) => !v)}>
+          <Plus className="h-4 w-4" />
+          {showCreate ? 'Hide Request Form' : 'New Blood Request'}
+        </Button>
+      </div>
+
+      {actionMsg && (
+        <div className="rounded-md border border-[#BBDAC7] bg-[#EAF4EE] p-3 text-sm text-[#1F6E4A]">
+          {actionMsg}
+        </div>
+      )}
+
+      {showCreate && (
+        <Card>
+          <CardHeader>
+            <h2 className="font-editorial text-lg font-bold text-[#1F1D1A]">
+              Create a Blood Request
+            </h2>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleCreateRequest} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-4">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                    Blood Group Required
+                  </label>
+                  <Select
+                    value={bloodGroup}
+                    onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
+                  >
+                    {BLOOD_GROUPS.map((bg) => (
+                      <option key={bg} value={bg}>
+                        {bg}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                    Units Required
+                  </label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={20}
+                    required
+                    value={units}
+                    onChange={(e) => setUnits(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                    Urgency
+                  </label>
+                  <Select
+                    value={urgency}
+                    onChange={(e) => setUrgency(e.target.value as RequestUrgency)}
+                  >
+                    <option value="critical">Critical</option>
+                    <option value="urgent">Urgent</option>
+                    <option value="standard">Standard</option>
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                    Requesting For
+                  </label>
+                  <Select
+                    value={relationship}
+                    onChange={(e) =>
+                      setRelationship(e.target.value as 'self' | 'family' | 'friend' | 'other')
+                    }
+                  >
+                    <option value="self">Myself</option>
+                    <option value="family">Family Member</option>
+                    <option value="friend">Friend</option>
+                    <option value="other">Other Authorized Person</option>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                    Hospital / Licensed Blood Bank Name
+                  </label>
+                  <Input
+                    required
+                    placeholder="e.g. NEIGRIHMS / Civil Hospital Shillong"
+                    value={hospitalName}
+                    onChange={(e) => setHospitalName(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                    Patient Reference (Private, never shown publicly)
+                  </label>
+                  <Input
+                    placeholder="Optional ward/patient reference"
+                    value={patientRef}
+                    onChange={(e) => setPatientRef(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                  Hospital Address
+                </label>
+                <Input
+                  required
+                  placeholder="Full hospital address or campus wing"
+                  value={hospitalAddress}
+                  onChange={(e) => setHospitalAddress(e.target.value)}
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                    Landmark (Optional)
+                  </label>
+                  <Input
+                    placeholder="e.g. Opposite State Library"
+                    value={landmark}
+                    onChange={(e) => setLandmark(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                    Postal Code (Optional)
+                  </label>
+                  <Input
+                    placeholder="e.g. 793001"
+                    value={postalCode}
+                    onChange={(e) => setPostalCode(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <LocationSelector
+                locations={locations}
+                stateValue={loc.state}
+                districtValue={loc.district}
+                cityValue={loc.city}
+                onChange={setLoc}
+                required
+                idPrefix="create-req"
+              />
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                    Required Date &amp; Time
+                  </label>
+                  <Input
+                    type="datetime-local"
+                    required
+                    value={requiredBy}
+                    onChange={(e) => setRequiredBy(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                    Coordinator Phone (Shared only after donor interest)
+                  </label>
+                  <Input
+                    type="tel"
+                    required
+                    value={contactNumber}
+                    onChange={(e) => setContactNumber(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                  Additional Information (Optional)
+                </label>
+                <Textarea
+                  placeholder="Any blood bank counter timing or component note (do not put sensitive medical records here)"
+                  value={additionalInfo}
+                  onChange={(e) => setAdditionalInfo(e.target.value)}
+                />
+              </div>
+
+              {formError && <p className="text-xs text-[#A61B2B]">{formError}</p>}
+
+              <Button type="submit" disabled={creating}>
+                {creating && <Loader2 className="h-4 w-4 animate-spin" />}
+                Publish Blood Request
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Existing Requests & Donor Responses */}
+      <div className="space-y-4">
+        {requests.length === 0 ? (
+          <Card>
+            <CardContent className="p-6 text-sm text-[#59544E]">
+              You have not posted any blood requests yet.
+            </CardContent>
+          </Card>
+        ) : (
+          requests.map((req) => (
+            <Card key={req.id}>
+              <CardContent className="p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="brand">{req.blood_group}</Badge>
+                      <Badge variant={req.urgency === 'critical' ? 'danger' : 'warning'}>
+                        {URGENCY_LABELS[req.urgency]}
+                      </Badge>
+                      <Badge variant={req.status === 'fulfilled' ? 'success' : 'info'}>
+                        {req.status.replace('_', ' ')}
+                      </Badge>
+                    </div>
+                    <h3 className="font-editorial text-lg font-bold text-[#1F1D1A]">
+                      {req.hospital_name}
+                    </h3>
+                    <p className="text-xs text-[#59544E]">
+                      {req.city}, {req.district} · Required by {formatDateTime(req.required_by)} ·{' '}
+                      <strong>
+                        {req.units_fulfilled} / {req.units_required} unit(s) fulfilled
+                      </strong>
+                    </p>
+                  </div>
+
+                  {['active', 'partially_fulfilled'].includes(req.status) && (
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => handleStatusChange(req.id, 'fulfilled')}
+                      >
+                        Mark Fulfilled
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleStatusChange(req.id, 'cancelled')}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="border-t border-[#EFECE6] pt-3 space-y-3">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#59544E]">
+                    Connected Donors ({req.responses.length})
+                  </p>
+                  {req.responses.length === 0 ? (
+                    <p className="text-xs text-[#59544E]">
+                      No donors have responded yet. Share your request or check public donors in{' '}
+                      <a href="/find-donors" className="text-[#8B1E2B] underline">
+                        Find Donors
+                      </a>
+                      .
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {req.responses.map((resp) => {
+                        const existingDonation = req.donations.find(
+                          (d) => d.donor_user_id === resp.donor_user_id
+                        );
+                        const recipientAlreadyConfirmed =
+                          existingDonation &&
+                          ['recipient_reported', 'both_confirmed'].includes(
+                            existingDonation.verification_status
+                          );
+
+                        return (
+                          <div
+                            key={resp.id}
+                            className="rounded-md border border-[#E3DDD4] bg-[#FAF8F5] p-3.5 space-y-2.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-xs">
+                                <span className="font-semibold text-[#1F1D1A]">
+                                  Donor Offer #{resp.id.slice(0, 8)}
+                                </span>{' '}
+                                · <span className="capitalize">{resp.status}</span>
+                                {resp.message && (
+                                  <p className="mt-1 text-[#4A453F]">&ldquo;{resp.message}&rdquo;</p>
+                                )}
+                              </div>
+
+                              {existingDonation && (
+                                <Badge variant="success">
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  {DONATION_VERIFICATION_LABELS[existingDonation.verification_status]}
+                                </Badge>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <ContactRevealButton
+                                contextType="request_response"
+                                contextId={resp.id}
+                                isAuthenticated={true}
+                                consentEnabled={resp.share_contact_consent}
+                                whatsappContext={{
+                                  kind: 'blood_request_to_donor',
+                                  bloodGroup: req.blood_group,
+                                  hospitalName: req.hospital_name,
+                                  city: req.city,
+                                }}
+                              />
+
+                              {!recipientAlreadyConfirmed && resp.status !== 'withdrawn' && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() =>
+                                    setConfirmTarget({
+                                      requestId: req.id,
+                                      donorUserId: resp.donor_user_id,
+                                    })
+                                  }
+                                >
+                                  <Heart className="h-3.5 w-3.5" />
+                                  I received blood from this donor
+                                </Button>
+                              )}
+                            </div>
+
+                            {confirmTarget?.requestId === req.id &&
+                              confirmTarget?.donorUserId === resp.donor_user_id && (
+                                <form
+                                  onSubmit={handleConfirmReceived}
+                                  className="mt-2 rounded border border-[#DFBFC4] bg-white p-3 space-y-2.5"
+                                >
+                                  <p className="text-xs font-bold text-[#8B1E2B]">
+                                    Confirm Received Donation &amp; Send Thank-You Note
+                                  </p>
+                                  <div className="grid gap-2 sm:grid-cols-3">
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-semibold text-[#59544E]">
+                                        Units Received
+                                      </label>
+                                      <Input
+                                        type="number"
+                                        min={1}
+                                        max={5}
+                                        value={confirmUnits}
+                                        onChange={(e) => setConfirmUnits(e.target.value)}
+                                      />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                      <label className="mb-1 block text-[11px] font-semibold text-[#59544E]">
+                                        Thank-You Message
+                                      </label>
+                                      <Input
+                                        value={thankYouMsg}
+                                        onChange={(e) => setThankYouMsg(e.target.value)}
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="flex gap-2">
+                                    <Button type="submit" size="sm" disabled={confirming}>
+                                      {confirming && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                      Confirm Donation
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => setConfirmTarget(null)}
+                                    >
+                                      Cancel
+                                    </Button>
+                                  </div>
+                                </form>
+                              )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

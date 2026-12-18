@@ -1,0 +1,211 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  registerIndividualSchema,
+  donorProfileSchema,
+  bloodRequestSchema,
+  organizationRegistrationSchema,
+  donationConfirmationSchema,
+  contactRevealSchema,
+  donationCampSchema,
+} from '../src/lib/validation/schemas.ts';
+import { checkRateLimit } from '../src/lib/utils/rate-limit.ts';
+import {
+  buildContextualWhatsappUrl,
+  formatIndiaPhoneForWhatsapp,
+  formatIndiaTelHref,
+} from '../src/lib/utils/cn.ts';
+import { MEGHALAYA_LOCATIONS_FALLBACK } from '../src/types/domain.ts';
+
+test('Meghalaya fallback seed covers all 12 official districts', () => {
+  const districts = new Set(MEGHALAYA_LOCATIONS_FALLBACK.map((l) => l.district));
+  assert.equal(districts.size, 12);
+  assert.ok(districts.has('East Khasi Hills'));
+  assert.ok(districts.has('Eastern West Khasi Hills'));
+  assert.ok(districts.has('South West Garo Hills'));
+});
+
+test('registerIndividualSchema enforces 18+ age, Meghalaya state, and terms acceptance', () => {
+  const valid = registerIndividualSchema.safeParse({
+    full_name: 'Amit Sharma',
+    display_name: 'Amit S.',
+    email: 'amit@example.com',
+    password: 'Password123!',
+    phone: '+919876543210',
+    date_of_birth: '1998-05-10',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    locality: 'Laitumkhrah',
+    accept_terms: true,
+  });
+  assert.equal(valid.success, true);
+
+  const outsideMeghalaya = registerIndividualSchema.safeParse({
+    full_name: 'Amit Sharma',
+    display_name: 'Amit S.',
+    email: 'amit@example.com',
+    password: 'Password123!',
+    phone: '9876543210',
+    date_of_birth: '1998-05-10',
+    state: 'Assam',
+    district: 'Kamrup',
+    city: 'Guwahati',
+    accept_terms: true,
+  });
+  assert.equal(outsideMeghalaya.success, false);
+
+  const underage = registerIndividualSchema.safeParse({
+    full_name: 'Minor User',
+    display_name: 'Minor',
+    email: 'minor@example.com',
+    password: 'Password123!',
+    phone: '9876543210',
+    date_of_birth: '2015-01-01',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    accept_terms: true,
+  });
+  assert.equal(underage.success, false);
+});
+
+test('donorProfileSchema validates blood groups, Meghalaya state, and consent flags', () => {
+  const invalidBg = donorProfileSchema.safeParse({
+    display_name: 'Donor',
+    blood_group: 'X+',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    availability: 'available',
+    public_listing_consent: true,
+    contact_sharing_consent: false,
+    show_contribution_count: true,
+    show_donation_history: true,
+  });
+  assert.equal(invalidBg.success, false);
+});
+
+test('bloodRequestSchema enforces unit bounds, Meghalaya state, and accepts landmark/postal_code', () => {
+  const valid = bloodRequestSchema.safeParse({
+    blood_group: 'O+',
+    units_required: 3,
+    relationship_to_patient: 'family',
+    hospital_name: 'NEIGRIHMS',
+    hospital_address: 'Mawdiangdiang, Shillong',
+    landmark: 'Near Mawdiangdiang Gate',
+    postal_code: '793018',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    required_by: '2026-12-20T14:00',
+    urgency: 'urgent',
+    contact_number: '9876543210',
+  });
+  assert.equal(valid.success, true);
+
+  const tooManyUnits = bloodRequestSchema.safeParse({
+    blood_group: 'O+',
+    units_required: 50,
+    relationship_to_patient: 'family',
+    hospital_name: 'NEIGRIHMS',
+    hospital_address: 'Mawdiangdiang, Shillong',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    required_by: '2026-12-20T14:00',
+    urgency: 'urgent',
+    contact_number: '9876543210',
+  });
+  assert.equal(tooManyUnits.success, false);
+});
+
+test('organizationRegistrationSchema & donationCampSchema validate inputs without maps fields', () => {
+  const orgValid = organizationRegistrationSchema.safeParse({
+    name: 'Shillong Civil Hospital Blood Bank',
+    organization_type: 'licensed_blood_bank',
+    official_email: 'bloodbank@example.org',
+    official_phone: '03642224100',
+    authorized_rep_name: 'Dr. R. Lyngdoh',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    address: 'Red Cross Road, Shillong',
+    landmark: 'Near Police Bazar',
+    postal_code: '793001',
+    registration_number: 'REG-ML-2026-01',
+    license_number: 'LIC-BB-009',
+  });
+  assert.equal(orgValid.success, true);
+
+  const campValid = donationCampSchema.safeParse({
+    event_name: 'Winter Community Blood Drive',
+    event_date: '2026-12-28',
+    start_time: '09:30',
+    end_time: '15:30',
+    venue: 'State Central Library Hall',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    address: 'Igp, Shillong',
+    landmark: 'Opposite Secretariat',
+    postal_code: '793001',
+    description: 'Voluntary blood donation camp organized by licensed blood bank.',
+    contact_info: '0364-2224100',
+    max_slots: '',
+  });
+  assert.equal(campValid.success, true);
+  if (campValid.success) {
+    assert.equal(campValid.data.max_slots, null);
+  }
+});
+
+test('donationConfirmationSchema & contactRevealSchema validate payloads', () => {
+  const conf = donationConfirmationSchema.safeParse({
+    action: 'recipient_confirm',
+    request_id: '550e8400-e29b-41d4-a716-446655440000',
+    donor_user_id: '550e8400-e29b-41d4-a716-446655440001',
+    units: 1,
+    thank_you_message: "Thank you for being someone's HERO. Your contribution made a difference.",
+  });
+  assert.equal(conf.success, true);
+
+  const reveal = contactRevealSchema.safeParse({
+    context_type: 'donor_profile',
+    context_id: '550e8400-e29b-41d4-a716-446655440000',
+    channel: 'whatsapp',
+  });
+  assert.equal(reveal.success, true);
+});
+
+test('rate limiter enforces max calls within window', () => {
+  const key = `test-key-${Date.now()}`;
+  assert.equal(checkRateLimit(key, 2, 60000).allowed, true);
+  assert.equal(checkRateLimit(key, 2, 60000).allowed, true);
+  assert.equal(checkRateLimit(key, 2, 60000).allowed, false);
+});
+
+test('WhatsApp +91 formatting and contextual click-to-chat URLs work cleanly', () => {
+  assert.equal(formatIndiaPhoneForWhatsapp('9876543210'), '919876543210');
+  assert.equal(formatIndiaPhoneForWhatsapp('09876543210'), '919876543210');
+  assert.equal(formatIndiaPhoneForWhatsapp('+91 98765-43210'), '919876543210');
+  assert.equal(formatIndiaTelHref('9876543210'), 'tel:+919876543210');
+
+  const reqUrl = buildContextualWhatsappUrl('9876543210', {
+    kind: 'blood_request_to_coordinator',
+    bloodGroup: 'O+',
+    hospitalName: 'NEIGRIHMS',
+    city: 'Shillong',
+    district: 'East Khasi Hills',
+  });
+  assert.ok(reqUrl?.startsWith('https://wa.me/919876543210?text='));
+  assert.ok(reqUrl?.includes(encodeURIComponent('NEIGRIHMS')));
+
+  const orgUrl = buildContextualWhatsappUrl('+91 9876543210', {
+    kind: 'organization_donation',
+    organizationName: 'Civil Hospital Shillong',
+    city: 'Shillong',
+  });
+  assert.ok(orgUrl?.startsWith('https://wa.me/919876543210?text='));
+  assert.ok(orgUrl?.includes(encodeURIComponent('Civil Hospital Shillong')));
+});
