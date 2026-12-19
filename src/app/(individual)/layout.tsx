@@ -1,4 +1,5 @@
 import React from 'react';
+import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/session';
 import { getUserNotifications } from '@/services/notification.service';
 import { DashboardShell, type NavItem } from '@/components/navigation/DashboardShell';
@@ -9,6 +10,11 @@ export default async function IndividualDashboardLayout({
   children: React.ReactNode;
 }) {
   const ctx = await requireUser('/dashboard');
+
+  if (!ctx.profile || !ctx.profile.profile_completed) {
+    redirect('/complete-profile?next=/dashboard');
+  }
+
   const { unreadCount } = await getUserNotifications(ctx.user.id, 20);
 
   const navItems: NavItem[] = [

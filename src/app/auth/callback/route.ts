@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
-  const rawNext = searchParams.get('next') ?? '/dashboard';
+  const cookieStore = await cookies();
+  const cookieNext = cookieStore.get('hero_auth_next')?.value;
+  const rawNext = searchParams.get('next') ?? cookieNext ?? '/dashboard';
   const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard';
 
   if (code) {
@@ -15,6 +18,8 @@ export async function GET(request: Request) {
         data: { user },
       } = await supabase.auth.getUser();
 
+      let targetPath = next;
+
       if (user) {
         const { data: profile } = await supabase
           .from('profiles')
@@ -22,7 +27,6 @@ export async function GET(request: Request) {
           .eq('id', user.id)
           .maybeSingle();
 
-        // Only insert initial profile if trigger hasn't created it yet; NEVER overwrite existing profile fields
         if (!profile) {
           const meta = user.user_metadata ?? {};
           const fullName =
@@ -37,20 +41,15 @@ export async function GET(request: Request) {
             email: user.email ?? '',
             profile_completed: false,
           });
-
-          return NextResponse.redirect(
-            `${origin}/complete-profile?next=${encodeURIComponent(next)}`
-          );
-        }
-
-        if (!profile.profile_completed || !profile.phone) {
-          return NextResponse.redirect(
-            `${origin}/complete-profile?next=${encodeURIComponent(next)}`
-          );
+          targetPath = `/complete-profile?next=${encodeURIComponent(next)}`;
+        } else if (!profile.profile_completed || !profile.phone) {
+          targetPath = `/complete-profile?next=${encodeURIComponent(next)}`;
         }
       }
 
-      return NextResponse.redirect(`${origin}${next}`);
+      const response = NextResponse.redirect(`${origin}${targetPath}`);
+      response.cookies.delete('hero_auth_next');
+      return response;
     }
   }
 

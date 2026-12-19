@@ -19,8 +19,11 @@ export function GoogleLoginButton({ googleEnabled, nextPath = '/dashboard' }: Go
     setLoading(true);
     setError(null);
     try {
+      const safeNext = nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard';
+      document.cookie = `hero_auth_next=${encodeURIComponent(safeNext)}; path=/; max-age=600; SameSite=Lax`;
+
       const supabase = createClient();
-      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+      const redirectTo = `${window.location.origin}/auth/callback`;
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {

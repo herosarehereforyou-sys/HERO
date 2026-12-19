@@ -88,7 +88,7 @@ export function RegisterFormClient({
         email: parsed.data.email,
         password: parsed.data.password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
           data: {
             full_name: parsed.data.full_name,
             display_name: parsed.data.display_name,
