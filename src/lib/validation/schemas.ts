@@ -11,7 +11,7 @@ export const registerIndividualSchema = z.object({
   display_name: z.string().trim().min(2, 'Display name must be at least 2 characters').max(80),
   email: z.string().trim().email('Valid email address is required'),
   password: z.string().min(8, 'Password must be at least 8 characters').max(128),
-  phone: z.string().trim().min(10, 'Valid phone number is required').max(20),
+  phone: z.string().trim().min(10, 'Valid mobile number is required').max(20),
   date_of_birth: z.string().refine((val) => {
     const d = new Date(val);
     if (Number.isNaN(d.getTime())) return false;
@@ -19,6 +19,30 @@ export const registerIndividualSchema = z.object({
     const ageYears = ageDiff / (1000 * 60 * 60 * 24 * 365.25);
     return ageYears >= 18 && ageYears <= 100;
   }, 'You must be at least 18 years old to register'),
+  account_intent: z.enum(['donor', 'seeker', 'both']).default('both'),
+  blood_group: bloodGroupEnum.optional().or(z.literal('')),
+  state: meghalayaState,
+  district: z.string().trim().min(2).max(80),
+  city: z.string().trim().min(2, 'City or town is required').max(80),
+  locality: z.string().trim().max(120).optional().or(z.literal('')),
+  accept_terms: z.literal(true, {
+    message: 'You must accept the Privacy Policy and Terms of Use',
+  }),
+});
+
+export const completeProfileSchema = z.object({
+  full_name: z.string().trim().min(2, 'Full name must be at least 2 characters').max(120),
+  display_name: z.string().trim().min(2, 'Display name must be at least 2 characters').max(80),
+  phone: z.string().trim().min(10, 'Valid mobile number is required').max(20),
+  date_of_birth: z.string().refine((val) => {
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return false;
+    const ageDiff = Date.now() - d.getTime();
+    const ageYears = ageDiff / (1000 * 60 * 60 * 24 * 365.25);
+    return ageYears >= 18 && ageYears <= 100;
+  }, 'You must be at least 18 years old to register'),
+  account_intent: z.enum(['donor', 'seeker', 'both']).default('both'),
+  blood_group: bloodGroupEnum.optional().or(z.literal('')),
   state: meghalayaState,
   district: z.string().trim().min(2).max(80),
   city: z.string().trim().min(2, 'City or town is required').max(80),

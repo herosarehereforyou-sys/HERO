@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { getOptionalSupabasePublicConfig } from '@/lib/supabase/env';
 import type { Database } from '@/types/database';
 
 export type ProfileRow = Database['public']['Tables']['profiles']['Row'];
@@ -55,21 +56,21 @@ export async function requireOrganizationAccount() {
 export async function checkAuthProvidersAvailability(): Promise<{
   googleEnabled: boolean;
   emailEnabled: boolean;
+  supabaseConfigured: boolean;
 }> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const cfg = getOptionalSupabasePublicConfig();
 
-  if (!url || !key) {
-    return { googleEnabled: false, emailEnabled: false };
+  if (!cfg) {
+    return { googleEnabled: false, emailEnabled: false, supabaseConfigured: false };
   }
 
   try {
-    const res = await fetch(`${url}/auth/v1/settings`, {
-      headers: { apikey: key },
+    const res = await fetch(`${cfg.url}/auth/v1/settings`, {
+      headers: { apikey: cfg.key },
       next: { revalidate: 60 },
     });
     if (!res.ok) {
-      return { googleEnabled: false, emailEnabled: true };
+      return { googleEnabled: false, emailEnabled: true, supabaseConfigured: true };
     }
     const json = (await res.json()) as {
       external?: { google?: boolean; email?: boolean };
@@ -77,8 +78,9 @@ export async function checkAuthProvidersAvailability(): Promise<{
     return {
       googleEnabled: Boolean(json?.external?.google),
       emailEnabled: json?.external?.email !== false,
+      supabaseConfigured: true,
     };
   } catch {
-    return { googleEnabled: false, emailEnabled: true };
+    return { googleEnabled: false, emailEnabled: true, supabaseConfigured: true };
   }
 }

@@ -12,15 +12,26 @@ import { Card, CardContent } from '@/components/ui/card';
 
 interface LoginFormClientProps {
   googleEnabled: boolean;
+  supabaseConfigured: boolean;
   nextPath: string;
+  initialError?: string | null;
 }
 
-export function LoginFormClient({ googleEnabled, nextPath }: LoginFormClientProps) {
+export function LoginFormClient({
+  googleEnabled,
+  supabaseConfigured,
+  nextPath,
+  initialError,
+}: LoginFormClientProps) {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    initialError === 'oauth_callback_failed'
+      ? 'Google authentication could not be completed. Please try again or use your email and password.'
+      : null
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -54,6 +65,13 @@ export function LoginFormClient({ googleEnabled, nextPath }: LoginFormClientProp
             Access your individual dashboard, organization portal, or donor profile.
           </p>
         </div>
+
+        {!supabaseConfigured && (
+          <div className="rounded-md border border-[#EBBBC1] bg-[#FDECEE] p-3 text-xs text-[#A61B2B]">
+            <strong>Supabase Configuration Missing:</strong> Set <code>NEXT_PUBLIC_SUPABASE_URL</code> and{' '}
+            <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> in <code>.env.local</code>.
+          </div>
+        )}
 
         <GoogleLoginButton googleEnabled={googleEnabled} nextPath={nextPath} />
 

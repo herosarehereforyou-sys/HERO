@@ -8,6 +8,7 @@ export type Json =
 
 export type BloodGroup = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
 export type UserRole = 'individual' | 'organization' | 'super_admin';
+export type AccountIntent = 'donor' | 'seeker' | 'both';
 export type AccountStatus = 'active' | 'suspended';
 export type DonorAvailability = 'available' | 'temporarily_unavailable' | 'hidden';
 export type RequestUrgency = 'critical' | 'urgent' | 'standard';
@@ -71,6 +72,8 @@ export interface Database {
           city: string;
           locality: string | null;
           role: UserRole;
+          account_intent: AccountIntent;
+          profile_completed: boolean;
           account_status: AccountStatus;
           terms_accepted_at: string | null;
           privacy_accepted_at: string | null;
@@ -89,6 +92,8 @@ export interface Database {
           city?: string;
           locality?: string | null;
           role?: UserRole;
+          account_intent?: AccountIntent;
+          profile_completed?: boolean;
           account_status?: AccountStatus;
           terms_accepted_at?: string | null;
           privacy_accepted_at?: string | null;
@@ -106,6 +111,8 @@ export interface Database {
           city?: string;
           locality?: string | null;
           role?: UserRole;
+          account_intent?: AccountIntent;
+          profile_completed?: boolean;
           account_status?: AccountStatus;
           terms_accepted_at?: string | null;
           privacy_accepted_at?: string | null;

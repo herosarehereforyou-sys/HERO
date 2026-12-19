@@ -1,20 +1,19 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import type { Database } from '@/types/database';
+import { getOptionalSupabasePublicConfig } from './env';
 
-const PROTECTED_PREFIXES = ['/dashboard', '/organization', '/admin'];
+const PROTECTED_PREFIXES = ['/dashboard', '/organization', '/admin', '/complete-profile'];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
-  if (!url || !key) {
+  const cfg = getOptionalSupabasePublicConfig();
+  if (!cfg) {
     return supabaseResponse;
   }
 
-  const supabase = createServerClient<Database>(url, key, {
+  const supabase = createServerClient<Database>(cfg.url, cfg.key, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -41,7 +40,6 @@ export async function updateSession(request: NextRequest) {
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
     );
 
-  // Allow /organization/register as a public registration entry point when logged in or prompt login
   if (isProtected && !user) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';

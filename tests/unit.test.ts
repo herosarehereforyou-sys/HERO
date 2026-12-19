@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   registerIndividualSchema,
+  completeProfileSchema,
   donorProfileSchema,
   bloodRequestSchema,
   organizationRegistrationSchema,
@@ -9,6 +10,7 @@ import {
   contactRevealSchema,
   donationCampSchema,
 } from '../src/lib/validation/schemas.ts';
+import { getOptionalSupabasePublicConfig } from '../src/lib/supabase/env.ts';
 import { checkRateLimit } from '../src/lib/utils/rate-limit.ts';
 import {
   buildContextualWhatsappUrl,
@@ -208,4 +210,55 @@ test('WhatsApp +91 formatting and contextual click-to-chat URLs work cleanly', (
   });
   assert.ok(orgUrl?.startsWith('https://wa.me/919876543210?text='));
   assert.ok(orgUrl?.includes(encodeURIComponent('Civil Hospital Shillong')));
+});
+
+test('completeProfileSchema validates OAuth completion fields and account_intent', () => {
+  const valid = completeProfileSchema.safeParse({
+    full_name: 'Google User',
+    display_name: 'Google User',
+    phone: '9876543210',
+    date_of_birth: '1997-08-15',
+    account_intent: 'donor',
+    blood_group: 'O+',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    accept_terms: true,
+  });
+  assert.equal(valid.success, true);
+
+  const invalidIntent = completeProfileSchema.safeParse({
+    full_name: 'Google User',
+    display_name: 'Google User',
+    phone: '9876543210',
+    date_of_birth: '1997-08-15',
+    account_intent: 'super_admin',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    accept_terms: true,
+  });
+  assert.equal(invalidIntent.success, false);
+});
+
+test('getOptionalSupabasePublicConfig supports publishable key and legacy anon fallback', () => {
+  const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const prevPub = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const prevAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_test';
+  delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  assert.equal(getOptionalSupabasePublicConfig()?.key, 'sb_publishable_test');
+
+  delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'legacy_anon_test';
+  assert.equal(getOptionalSupabasePublicConfig()?.key, 'legacy_anon_test');
+
+  if (prevUrl !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+  else delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (prevPub !== undefined) process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = prevPub;
+  else delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (prevAnon !== undefined) process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = prevAnon;
+  else delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 });

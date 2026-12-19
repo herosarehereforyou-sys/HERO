@@ -10,8 +10,15 @@ export default async function LoginPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const { googleEnabled } = await checkAuthProvidersAvailability();
+  const { googleEnabled, supabaseConfigured } = await checkAuthProvidersAvailability();
   const nextPath = sp.next && sp.next.startsWith('/') ? sp.next : '/dashboard';
 
-  return <LoginFormClient googleEnabled={googleEnabled} nextPath={nextPath} />;
+  return (
+    <LoginFormClient
+      googleEnabled={googleEnabled}
+      supabaseConfigured={supabaseConfigured}
+      nextPath={nextPath}
+      initialError={sp.error ?? null}
+    />
+  );
 }
