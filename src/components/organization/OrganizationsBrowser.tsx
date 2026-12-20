@@ -71,7 +71,7 @@ export function OrganizationsBrowser({
     if (loc.district) params.set('district', loc.district);
     if (loc.city) params.set('city', loc.city);
     if (orgType) params.set('org_type', orgType);
-    if (onlyAccepting) params.set('accepting', '1');
+    params.set('accepting', onlyAccepting ? '1' : '0');
     router.push(`${basePath}?${params.toString()}`);
   }
 
@@ -124,7 +124,7 @@ export function OrganizationsBrowser({
                   size="sm"
                   onClick={() => {
                     setOrgType('');
-                    setOnlyAccepting(false);
+                    setOnlyAccepting(basePath === '/donate/organizations');
                     setLoc({ state: 'Meghalaya', district: '', city: '' });
                     router.push(basePath);
                   }}

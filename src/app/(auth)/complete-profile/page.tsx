@@ -15,8 +15,13 @@ export default async function CompleteProfilePage({
   const sp = await searchParams;
   const nextPath = sanitizeNextPath(sp.next, '/dashboard');
 
+  const returnTarget =
+    nextPath !== '/dashboard'
+      ? `/complete-profile?next=${encodeURIComponent(nextPath)}`
+      : '/complete-profile';
+
   const [ctx, { locations }] = await Promise.all([
-    requireUser('/complete-profile'),
+    requireUser(returnTarget),
     getActiveLocations(),
   ]);
 

@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import type { Database } from '@/types/database';
 import { getOptionalSupabasePublicConfig } from './env';
+import { sanitizeNextPath } from '@/lib/utils/cn';
 
 const PROTECTED_PREFIXES = ['/dashboard', '/organization', '/admin', '/complete-profile'];
 
@@ -43,7 +44,9 @@ export async function updateSession(request: NextRequest) {
   if (isProtected && !user) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';
-    loginUrl.searchParams.set('next', pathname);
+    loginUrl.search = '';
+    const requestedPath = sanitizeNextPath(`${pathname}${request.nextUrl.search}`, '/dashboard');
+    loginUrl.searchParams.set('next', requestedPath);
     return NextResponse.redirect(loginUrl);
   }
 

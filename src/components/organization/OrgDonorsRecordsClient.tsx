@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
+import { CheckCircle2, Loader2, Search, XCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { OrganizationRow } from '@/lib/auth/session';
 import type { AppointmentStatus, BloodGroup, DonationPathway, DonationVerificationStatus } from '@/types/database';
@@ -58,6 +58,17 @@ export function OrgDonorsRecordsClient({
   const router = useRouter();
   const isApproved = org.verification_status === 'approved';
   const [donorUserId, setDonorUserId] = useState('');
+  const [lookupQuery, setLookupQuery] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupResults, setLookupResults] = useState<
+    Array<{
+      user_id: string;
+      display_name: string;
+      blood_group: string | null;
+      city: string | null;
+      district: string | null;
+    }>
+  >([]);
   const [walkInBloodGroup, setWalkInBloodGroup] = useState('');
   const [apptBloodGroups, setApptBloodGroups] = useState<Record<string, string>>({});
   const [donationDate, setDonationDate] = useState(() => futureIsoDate(0));
@@ -161,6 +172,8 @@ export function OrgDonorsRecordsClient({
       } else {
         setMsg({ text: 'Facility-verified donation recorded.', ok: true });
         setDonorUserId('');
+        setLookupQuery('');
+        setLookupResults([]);
         setWalkInBloodGroup('');
         setNotes('');
         router.refresh();
@@ -169,6 +182,56 @@ export function OrgDonorsRecordsClient({
       setMsg({ text: 'Network error recording donation.', ok: false });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDonorLookup() {
+    if (!isApproved || lookupQuery.trim().length < 3) {
+      setMsg({
+        text: 'Enter the donor exact registered email, 10-digit mobile number, or User UUID.',
+        ok: false,
+      });
+      return;
+    }
+    setLookingUp(true);
+    setMsg(null);
+    try {
+      const params = new URLSearchParams({
+        organization_id: org.id,
+        q: lookupQuery.trim(),
+      });
+      const res = await fetch(`/api/organizations/donor-lookup?${params.toString()}`);
+      const json = (await res.json()) as {
+        donors?: Array<{
+          user_id: string;
+          display_name: string;
+          blood_group: string | null;
+          city: string | null;
+          district: string | null;
+        }>;
+        error?: string;
+      };
+      if (!res.ok) {
+        setLookupResults([]);
+        setMsg({ text: json.error || 'Donor lookup failed.', ok: false });
+        return;
+      }
+      const list = json.donors ?? [];
+      setLookupResults(list);
+      if (list.length === 0) {
+        setMsg({
+          text: 'No active registered HERO user matched that email, mobile number, or UUID.',
+          ok: false,
+        });
+      } else if (list.length === 1) {
+        setDonorUserId(list[0].user_id);
+        if (list[0].blood_group) setWalkInBloodGroup(list[0].blood_group);
+        setMsg({ text: `Selected ${list[0].display_name} for verified recording.`, ok: true });
+      }
+    } catch {
+      setMsg({ text: 'Network error searching registered donors.', ok: false });
+    } finally {
+      setLookingUp(false);
     }
   }
 
@@ -326,7 +389,61 @@ export function OrgDonorsRecordsClient({
               Record Verified Walk-In Donation
             </h2>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
+            <div className="rounded-md border border-[#E3DDD4] bg-[#FAF8F5] p-3 space-y-2.5">
+              <p className="text-xs font-semibold text-[#3D3934]">
+                Look up a registered HERO donor by exact email, 10-digit mobile number, or User UUID
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  placeholder="Donor email, 10-digit mobile, or UUID..."
+                  value={lookupQuery}
+                  onChange={(e) => setLookupQuery(e.target.value)}
+                  className="flex-1 min-w-[220px]"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={lookingUp}
+                  onClick={handleDonorLookup}
+                >
+                  {lookingUp ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Search className="h-3.5 w-3.5" />
+                  )}
+                  Find Donor
+                </Button>
+              </div>
+              {lookupResults.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {lookupResults.map((cand) => {
+                    const selected = donorUserId === cand.user_id;
+                    return (
+                      <button
+                        key={cand.user_id}
+                        type="button"
+                        onClick={() => {
+                          setDonorUserId(cand.user_id);
+                          if (cand.blood_group) setWalkInBloodGroup(cand.blood_group);
+                        }}
+                        className={`rounded-md border px-2.5 py-1.5 text-left text-xs transition ${
+                          selected
+                            ? 'border-[#8B1E2B] bg-[#F9ECEE] text-[#8B1E2B]'
+                            : 'border-[#C9C1B6] bg-white text-[#1F1D1A] hover:bg-[#F3EFE8]'
+                        }`}
+                      >
+                        <span className="font-semibold">{cand.display_name}</span>
+                        {cand.blood_group ? ` (${cand.blood_group})` : ''}
+                        {cand.city ? ` · ${cand.city}` : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <form onSubmit={handleManualRecord} className="grid gap-3 sm:grid-cols-4">
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-semibold text-[#59544E]">

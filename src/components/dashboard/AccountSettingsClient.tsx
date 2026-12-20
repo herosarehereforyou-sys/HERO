@@ -12,6 +12,7 @@ export function AccountSettingsClient({ email }: { email: string }) {
   const router = useRouter();
   const [confirmText, setConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [completedMsg, setCompletedMsg] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   async function handleDeleteAccount(e: React.FormEvent) {
@@ -27,15 +28,36 @@ export function AccountSettingsClient({ email }: { email: string }) {
         setDeleting(false);
         return;
       }
-      if (json.message) {
-        setMessage(json.message);
-      }
-      router.push('/');
+      setCompletedMsg(
+        json.message ??
+          'Your HERO account has been permanently deleted, public listings removed, and you have been signed out.'
+      );
       router.refresh();
     } catch {
       setMessage('Network error deleting account.');
       setDeleting(false);
     }
+  }
+
+  if (completedMsg) {
+    return (
+      <Card className="border-[#E3DDD4]">
+        <CardHeader>
+          <h1 className="font-editorial text-xl font-bold text-[#1F1D1A]">
+            Account Deletion Processed
+          </h1>
+        </CardHeader>
+        <CardContent className="space-y-4 text-sm text-[#3D3934]">
+          <p>{completedMsg}</p>
+          <Link
+            href="/"
+            className="inline-flex rounded-md bg-[#8B1E2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#701621]"
+          >
+            Return to HERO Home
+          </Link>
+        </CardContent>
+      </Card>
+    );
   }
 
   return (

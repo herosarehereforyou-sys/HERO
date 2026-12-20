@@ -177,21 +177,28 @@ export function VoluntaryDonationSettingsClient({
                 value={donationStatus}
                 onChange={(e) => {
                   const next = e.target.value as OrgDonationStatus;
+                  if (!isApproved && (next === 'accepting_walk_in' || next === 'appointment_required')) {
+                    return;
+                  }
                   setDonationStatus(next);
                   if (next === 'accepting_walk_in') {
-                    if (isApproved) setAccepting(true);
+                    setAccepting(true);
                     setWalkInAllowed(true);
                     setAppointmentRequired(false);
                   } else if (next === 'appointment_required') {
-                    if (isApproved) setAccepting(true);
+                    setAccepting(true);
                     setAppointmentRequired(true);
                   } else {
                     setAccepting(false);
                   }
                 }}
               >
-                <option value="accepting_walk_in">Accepting walk-in donors</option>
-                <option value="appointment_required">Appointment required</option>
+                <option value="accepting_walk_in" disabled={!isApproved}>
+                  Accepting walk-in donors
+                </option>
+                <option value="appointment_required" disabled={!isApproved}>
+                  Appointment required
+                </option>
                 <option value="temporarily_not_accepting">Temporarily not accepting donors</option>
                 <option value="closed">Closed</option>
               </Select>

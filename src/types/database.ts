@@ -997,6 +997,16 @@ export interface Database {
           created_at: string;
         }[];
       };
+      lookup_donor_for_verified_org: {
+        Args: { p_organization_id: string; p_query: string };
+        Returns: {
+          user_id: string;
+          display_name: string;
+          blood_group: string | null;
+          city: string | null;
+          district: string | null;
+        }[];
+      };
       get_my_org_appointments: {
         Args: Record<string, never>;
         Returns: {

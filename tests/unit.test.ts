@@ -411,4 +411,10 @@ test('sanitizeHttpUrl & organization schemas block javascript/data XSS URLs and 
     phone_public_authorized: true,
   });
   assert.equal(matchedVoluntary.success, true);
+
+  assert.equal(
+    sanitizeNextPath('/organization/register?tab=docs', '/dashboard'),
+    '/organization/register?tab=docs'
+  );
+  assert.equal(sanitizeNextPath('//evil.com/phish', '/dashboard'), '/dashboard');
 });

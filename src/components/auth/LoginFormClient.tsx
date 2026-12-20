@@ -29,8 +29,8 @@ export function LoginFormClient({
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(
-    initialError === 'oauth_callback_failed'
-      ? 'Google authentication could not be completed. Please try again or use your email and password.'
+    initialError === 'oauth_callback_failed' || initialError === 'auth_callback_failed'
+      ? 'Authentication or verification link could not be completed (for email links, please open them in the same browser or try signing in again).'
       : null
   );
 
@@ -126,7 +126,14 @@ export function LoginFormClient({
         <div className="border-t border-[#EFECE6] pt-4 text-center text-xs text-[#59544E] space-y-1.5">
           <p>
             New to HERO?{' '}
-            <Link href="/register" className="font-semibold text-[#8B1E2B] hover:underline">
+            <Link
+              href={
+                nextPath && nextPath !== '/dashboard'
+                  ? `/register?next=${encodeURIComponent(sanitizeNextPath(nextPath, '/dashboard'))}`
+                  : '/register'
+              }
+              className="font-semibold text-[#8B1E2B] hover:underline"
+            >
               Create an Individual Account
             </Link>
           </p>

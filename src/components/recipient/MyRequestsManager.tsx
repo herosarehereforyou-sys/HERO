@@ -781,18 +781,27 @@ export function MyRequestsManager({
                             </div>
 
                             <div className="flex flex-wrap items-center justify-between gap-3">
-                              <ContactRevealButton
-                                contextType="request_response"
-                                contextId={resp.id}
-                                isAuthenticated={true}
-                                consentEnabled={resp.share_contact_consent}
-                                whatsappContext={{
-                                  kind: 'blood_request_to_donor',
-                                  bloodGroup: req.blood_group,
-                                  hospitalName: req.hospital_name,
-                                  city: req.city,
-                                }}
-                              />
+                              {resp.status !== 'withdrawn' &&
+                              ['active', 'partially_fulfilled'].includes(req.status) ? (
+                                <ContactRevealButton
+                                  contextType="request_response"
+                                  contextId={resp.id}
+                                  isAuthenticated={true}
+                                  consentEnabled={resp.share_contact_consent}
+                                  whatsappContext={{
+                                    kind: 'blood_request_to_donor',
+                                    bloodGroup: req.blood_group,
+                                    hospitalName: req.hospital_name,
+                                    city: req.city,
+                                  }}
+                                />
+                              ) : (
+                                <span className="text-xs text-[#59544E]">
+                                  {resp.status === 'withdrawn'
+                                    ? 'Offer withdrawn — contact sharing closed.'
+                                    : 'Request closed — contact sharing ended.'}
+                                </span>
+                              )}
 
                               <div className="flex flex-wrap gap-2">
                                 {resp.status === 'interested' &&

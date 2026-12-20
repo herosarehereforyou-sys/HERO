@@ -28,14 +28,26 @@ export default async function DashboardAppreciationPage() {
             Thank-you messages from recipients and verified recognition records from authorized facilities.
           </p>
         </div>
-        {ctx.donorProfile && (
-          <Link
-            href={`/donors/${ctx.donorProfile.id}`}
-            className="rounded-md border border-[#8B1E2B] px-3.5 py-2 text-xs font-semibold text-[#8B1E2B] hover:bg-[#F9ECEE]"
-          >
-            View Public Contribution Profile
-          </Link>
-        )}
+        {ctx.donorProfile &&
+          ctx.donorProfile.public_listing_consent &&
+          ctx.donorProfile.availability !== 'hidden' && (
+            <Link
+              href={`/donors/${ctx.donorProfile.id}`}
+              className="rounded-md border border-[#8B1E2B] px-3.5 py-2 text-xs font-semibold text-[#8B1E2B] hover:bg-[#F9ECEE]"
+            >
+              View Public Contribution Profile
+            </Link>
+          )}
+        {ctx.donorProfile &&
+          (!ctx.donorProfile.public_listing_consent ||
+            ctx.donorProfile.availability === 'hidden') && (
+            <Link
+              href="/dashboard/donor"
+              className="rounded-md border border-[#C9C1B6] px-3.5 py-2 text-xs font-semibold text-[#59544E] hover:bg-[#F3EFE8]"
+            >
+              Enable Public Listing to Share Profile
+            </Link>
+          )}
       </div>
 
       {donations.filter((d) => d.verification_status !== 'disputed').length > 0 && (

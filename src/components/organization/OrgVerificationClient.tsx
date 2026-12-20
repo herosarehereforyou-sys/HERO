@@ -18,7 +18,7 @@ export function OrgVerificationClient({
 }) {
   const router = useRouter();
   const [uploading, setUploading] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
@@ -30,7 +30,7 @@ export function OrgVerificationClient({
       const added: string[] = [];
       for (const file of Array.from(files)) {
         if (file.size > 5 * 1024 * 1024) {
-          setMsg(`${file.name} exceeds the 5 MB limit.`);
+          setMsg({ text: `${file.name} exceeds the 5 MB limit.`, ok: false });
           continue;
         }
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -39,7 +39,7 @@ export function OrgVerificationClient({
           .from('verification-documents')
           .upload(path, file);
         if (upErr) {
-          setMsg(`Upload error: ${upErr.message}`);
+          setMsg({ text: `Upload error: ${upErr.message}`, ok: false });
         } else {
           added.push(path);
         }
@@ -51,14 +51,14 @@ export function OrgVerificationClient({
           .update({ verification_document_paths: nextPaths })
           .eq('id', org.id);
         if (updErr) {
-          setMsg(`Could not link document(s): ${updErr.message}`);
+          setMsg({ text: `Could not link document(s): ${updErr.message}`, ok: false });
         } else {
-          setMsg(`${added.length} document(s) uploaded securely.`);
+          setMsg({ text: `${added.length} document(s) uploaded securely.`, ok: true });
           router.refresh();
         }
       }
     } catch {
-      setMsg('Unexpected error uploading verification documents.');
+      setMsg({ text: 'Unexpected error uploading verification documents.', ok: false });
     } finally {
       setUploading(false);
     }
@@ -76,14 +76,14 @@ export function OrgVerificationClient({
         .update({ verification_document_paths: nextPaths })
         .eq('id', org.id);
       if (updErr) {
-        setMsg(`Could not remove document: ${updErr.message}`);
+        setMsg({ text: `Could not remove document: ${updErr.message}`, ok: false });
         return;
       }
       await supabase.storage.from('verification-documents').remove([pathToRemove]);
-      setMsg('Document removed.');
+      setMsg({ text: 'Document removed.', ok: true });
       router.refresh();
     } catch {
-      setMsg('Failed to remove verification document.');
+      setMsg({ text: 'Failed to remove verification document.', ok: false });
     } finally {
       setUploading(false);
     }
@@ -166,7 +166,11 @@ export function OrgVerificationClient({
                 className="sr-only"
               />
             </label>
-            {msg && <p className="text-xs text-[#1F6E4A]">{msg}</p>}
+            {msg && (
+              <p className={`text-xs ${msg.ok ? 'text-[#1F6E4A]' : 'text-[#9E2A2B]'}`}>
+                {msg.text}
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>

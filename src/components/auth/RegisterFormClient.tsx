@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { registerIndividualSchema } from '@/lib/validation/schemas';
+import { sanitizeNextPath } from '@/lib/utils/cn';
 import { BLOOD_GROUPS, type LocationOption } from '@/types/domain';
 import type { AccountIntent, BloodGroup } from '@/types/database';
 import { GoogleLoginButton } from '@/components/auth/GoogleLoginButton';
@@ -19,6 +20,7 @@ interface RegisterFormClientProps {
   supabaseConfigured: boolean;
   schemaReady: boolean;
   locations: LocationOption[];
+  nextPath?: string;
 }
 
 export function RegisterFormClient({
@@ -26,7 +28,9 @@ export function RegisterFormClient({
   supabaseConfigured,
   schemaReady,
   locations,
+  nextPath = '/dashboard',
 }: RegisterFormClientProps) {
+  const safeNextPath = sanitizeNextPath(nextPath, '/dashboard');
   const router = useRouter();
   const [fullName, setFullName] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -85,13 +89,20 @@ export function RegisterFormClient({
 
     setLoading(true);
     try {
-      document.cookie = 'hero_auth_next=; path=/; max-age=0; SameSite=Lax';
+      if (safeNextPath !== '/dashboard') {
+        document.cookie = `hero_auth_next=${encodeURIComponent(safeNextPath)}; path=/; max-age=1800; SameSite=Lax`;
+      } else {
+        document.cookie = 'hero_auth_next=; path=/; max-age=0; SameSite=Lax';
+      }
       const supabase = createClient();
       const { data, error: signUpErr } = await supabase.auth.signUp({
         email: parsed.data.email,
         password: parsed.data.password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo:
+            safeNextPath !== '/dashboard'
+              ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNextPath)}`
+              : `${window.location.origin}/auth/callback`,
           data: {
             full_name: parsed.data.full_name,
             display_name: parsed.data.display_name,
@@ -135,7 +146,7 @@ export function RegisterFormClient({
 
       if (data.session && data.user) {
         const nowIso = new Date().toISOString();
-        await supabase.from('profiles').upsert({
+        const { error: profileUpsertErr } = await supabase.from('profiles').upsert({
           id: data.user.id,
           full_name: parsed.data.full_name,
           display_name: parsed.data.display_name,
@@ -151,12 +162,17 @@ export function RegisterFormClient({
           terms_accepted_at: nowIso,
           privacy_accepted_at: nowIso,
         });
+        if (profileUpsertErr) {
+          setError(`Account created, but profile details failed to save: ${profileUpsertErr.message}`);
+          setLoading(false);
+          return;
+        }
 
         if (
           (parsed.data.account_intent === 'donor' || parsed.data.account_intent === 'both') &&
           parsed.data.blood_group
         ) {
-          await supabase.from('donor_profiles').upsert(
+          const { error: donorUpsertErr } = await supabase.from('donor_profiles').upsert(
             {
               user_id: data.user.id,
               display_name: parsed.data.display_name,
@@ -171,9 +187,14 @@ export function RegisterFormClient({
             },
             { onConflict: 'user_id' }
           );
+          if (donorUpsertErr) {
+            setError(`Profile saved, but donor card setup returned: ${donorUpsertErr.message}`);
+            setLoading(false);
+            return;
+          }
         }
 
-        router.push('/dashboard');
+        router.push(safeNextPath);
         router.refresh();
         return;
       }
@@ -236,7 +257,7 @@ export function RegisterFormClient({
           </div>
         )}
 
-        <GoogleLoginButton googleEnabled={googleEnabled} nextPath="/dashboard" />
+        <GoogleLoginButton googleEnabled={googleEnabled} nextPath={safeNextPath} />
 
         <div className="relative flex items-center py-1">
           <div className="flex-grow border-t border-[#E3DDD4]" />
@@ -434,7 +455,14 @@ export function RegisterFormClient({
 
         <div className="border-t border-[#EFECE6] pt-3 text-center text-xs text-[#59544E]">
           Already have an account?{' '}
-          <Link href="/login" className="font-semibold text-[#8B1E2B] hover:underline">
+          <Link
+            href={
+              safeNextPath !== '/dashboard'
+                ? `/login?next=${encodeURIComponent(safeNextPath)}`
+                : '/login'
+            }
+            className="font-semibold text-[#8B1E2B] hover:underline"
+          >
             Login
           </Link>
         </div>

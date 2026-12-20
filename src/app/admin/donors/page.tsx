@@ -35,6 +35,17 @@ export default async function AdminDonorsPage({
   }
 
   const { data: donors, count } = await query;
+  const userIds = Array.from(new Set((donors ?? []).map((d) => d.user_id)));
+  const statusMap = new Map<string, string>();
+  if (userIds.length > 0) {
+    const { data: profileRows } = await supabase
+      .from('profiles')
+      .select('id, account_status')
+      .in('id', userIds);
+    for (const p of profileRows ?? []) {
+      statusMap.set(p.id, p.account_status);
+    }
+  }
   const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
 
   return (
@@ -60,11 +71,13 @@ export default async function AdminDonorsPage({
       </div>
 
       <div className="space-y-3">
-        {(donors ?? []).map((d) => (
+        {(donors ?? []).map((d) => {
+          const isSuspended = statusMap.get(d.user_id) === 'suspended';
+          return (
           <Card key={d.id}>
             <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="brand">{d.blood_group}</Badge>
                   <Link
                     href={`/donors/${d.id}`}
@@ -75,6 +88,7 @@ export default async function AdminDonorsPage({
                   <Badge variant={d.availability === 'available' ? 'success' : 'warning'}>
                     {DONOR_AVAILABILITY_LABELS[d.availability]}
                   </Badge>
+                  {isSuspended && <Badge variant="danger">Suspended</Badge>}
                 </div>
                 <p className="text-xs text-[#59544E]">
                   {d.city}, {d.district}, {d.state} · Public listing:{' '}
@@ -90,19 +104,32 @@ export default async function AdminDonorsPage({
                 >
                   Public Card →
                 </Link>
-                <AdminActionButton
-                  label="Suspend User"
-                  variant="danger"
-                  payload={{
-                    action: 'toggle_user_status',
-                    user_id: d.user_id,
-                    account_status: 'suspended',
-                  }}
-                />
+                {isSuspended ? (
+                  <AdminActionButton
+                    label="Restore User"
+                    variant="secondary"
+                    payload={{
+                      action: 'toggle_user_status',
+                      user_id: d.user_id,
+                      account_status: 'active',
+                    }}
+                  />
+                ) : (
+                  <AdminActionButton
+                    label="Suspend User"
+                    variant="danger"
+                    payload={{
+                      action: 'toggle_user_status',
+                      user_id: d.user_id,
+                      account_status: 'suspended',
+                    }}
+                  />
+                )}
               </div>
             </CardContent>
           </Card>
-        ))}
+          );
+        })}
       </div>
 
       {totalPages > 1 && (

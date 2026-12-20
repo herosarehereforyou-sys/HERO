@@ -220,7 +220,7 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
                           I donated blood
                         </Button>
                       )}
-                      {resp.status === 'interested' && !resp.donation && (
+                      {['interested', 'accepted'].includes(resp.status) && !resp.donation && (
                         <Button
                           type="button"
                           size="sm"
@@ -258,19 +258,25 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
 
                   {req && resp.status !== 'withdrawn' && (
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <ContactRevealButton
-                        contextType="blood_request"
-                        contextId={req.id}
-                        isAuthenticated={true}
-                        consentEnabled={true}
-                        whatsappContext={{
-                          kind: 'blood_request_to_coordinator',
-                          bloodGroup: req.blood_group,
-                          hospitalName: req.hospital_name,
-                          city: req.city,
-                          district: req.district,
-                        }}
-                      />
+                      {['active', 'partially_fulfilled'].includes(req.status) ? (
+                        <ContactRevealButton
+                          contextType="blood_request"
+                          contextId={req.id}
+                          isAuthenticated={true}
+                          consentEnabled={true}
+                          whatsappContext={{
+                            kind: 'blood_request_to_coordinator',
+                            bloodGroup: req.blood_group,
+                            hospitalName: req.hospital_name,
+                            city: req.city,
+                            district: req.district,
+                          }}
+                        />
+                      ) : (
+                        <span className="text-xs text-[#59544E]">
+                          Contact sharing closed — request is {req.status.replace('_', ' ')}.
+                        </span>
+                      )}
                       <ReportButton targetType="request" targetId={req.id} label="Report request" />
                     </div>
                   )}

@@ -150,20 +150,26 @@ export default async function BloodRequestDetailPage({
               <p className="text-xs font-bold uppercase tracking-wider text-[#59544E]">
                 Coordinator Contact (Authorized Responders Only)
               </p>
-              <ContactRevealButton
-                contextType="blood_request"
-                contextId={request.id}
-                isAuthenticated={Boolean(ctx.user)}
-                consentEnabled={true}
-                loginNextPath={`/blood-requests/${request.id}`}
-                whatsappContext={{
-                  kind: 'blood_request_to_coordinator',
-                  bloodGroup: request.blood_group,
-                  hospitalName: request.hospital_name,
-                  city: request.city,
-                  district: request.district,
-                }}
-              />
+              {['active', 'partially_fulfilled'].includes(request.status) ? (
+                <ContactRevealButton
+                  contextType="blood_request"
+                  contextId={request.id}
+                  isAuthenticated={Boolean(ctx.user)}
+                  consentEnabled={true}
+                  loginNextPath={`/blood-requests/${request.id}`}
+                  whatsappContext={{
+                    kind: 'blood_request_to_coordinator',
+                    bloodGroup: request.blood_group,
+                    hospitalName: request.hospital_name,
+                    city: request.city,
+                    district: request.district,
+                  }}
+                />
+              ) : (
+                <p className="text-xs text-[#59544E]">
+                  Coordinator contact sharing is closed because this blood request is no longer active.
+                </p>
+              )}
             </div>
           )}
 

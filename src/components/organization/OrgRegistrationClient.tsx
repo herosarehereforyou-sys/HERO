@@ -63,7 +63,7 @@ export function OrgRegistrationClient({
               Sign in to Continue
             </Link>
             <Link
-              href="/register"
+              href="/register?next=/organization/register"
               className="rounded-md border border-[#C9C1B6] bg-white px-4 py-2 text-sm font-semibold text-[#1F1D1A] hover:bg-[#F3EFE8]"
             >
               Create Account First

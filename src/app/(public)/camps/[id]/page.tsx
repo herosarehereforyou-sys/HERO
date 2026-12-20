@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { ORGANIZATION_TYPE_LABELS } from '@/types/domain';
 import { buildContextualWhatsappUrl, formatDate, formatDateTime } from '@/lib/utils/cn';
+import { todayIstDateString } from '@/lib/validation/schemas';
 
 export default async function CampDetailPage({
   params,
@@ -41,7 +42,7 @@ export default async function CampDetailPage({
   }
 
   const now = new Date();
-  const todayIso = now.toISOString().slice(0, 10);
+  const todayIso = todayIstDateString();
   const pastDate = camp.event_date < todayIso;
   const pastDeadline = Boolean(
     camp.registration_deadline && new Date(camp.registration_deadline).getTime() <= now.getTime()
