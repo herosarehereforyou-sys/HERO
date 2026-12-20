@@ -18,10 +18,14 @@ import { formatDate, futureIsoDate } from '@/lib/utils/cn';
 type CampRow = Database['public']['Tables']['donation_camps']['Row'] & {
   registrations: {
     id: string;
+    camp_id: string;
     user_id: string;
     status: string;
     notes: string | null;
     registered_at: string;
+    donor_display_name?: string;
+    donor_blood_group?: string | null;
+    donor_city?: string;
   }[];
 };
 
@@ -53,6 +57,7 @@ export function OrgCampsManagerClient({
   const [maxSlots, setMaxSlots] = useState('');
   const [deadline, setDeadline] = useState('');
   const [saving, setSaving] = useState(false);
+  const [busyRegKey, setBusyRegKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
@@ -96,39 +101,64 @@ export function OrgCampsManagerClient({
         setDescription('');
         router.refresh();
       }
+    } catch {
+      setError('Network error creating camp.');
     } finally {
       setSaving(false);
     }
   }
 
   async function markCampDonation(campId: string, donorUserId: string, campDate: string) {
+    const key = `${campId}:${donorUserId}`;
+    setBusyRegKey(key);
     setActionMsg(null);
-    const res = await fetch('/api/donations/confirm', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'org_verify',
-        organization_id: org.id,
-        camp_id: campId,
-        donor_user_id: donorUserId,
-        donation_date: campDate,
-        units: 1,
-        notes: 'Verified at blood donation camp',
-      }),
-    });
-    const json = (await res.json()) as { error?: string };
-    if (res.ok) {
-      setActionMsg('Completed camp donation recorded & verified for donor.');
-      router.refresh();
-    } else {
-      setActionMsg(json.error || 'Could not record camp donation.');
+    try {
+      const res = await fetch('/api/donations/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'org_verify',
+          organization_id: org.id,
+          camp_id: campId,
+          donor_user_id: donorUserId,
+          donation_date: campDate,
+          units: 1,
+          notes: 'Verified at blood donation camp',
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (res.ok) {
+        setActionMsg('Completed camp donation recorded & verified for donor.');
+        router.refresh();
+      } else {
+        setActionMsg(json.error || 'Could not record camp donation.');
+      }
+    } catch {
+      setActionMsg('Network error recording camp donation.');
+    } finally {
+      setBusyRegKey(null);
     }
   }
 
   async function updateCampStatus(campId: string, status: 'completed' | 'cancelled') {
-    const supabase = createClient();
-    await supabase.from('donation_camps').update({ status }).eq('id', campId);
-    router.refresh();
+    setBusyRegKey(`status:${campId}`);
+    setActionMsg(null);
+    try {
+      const supabase = createClient();
+      const { error: updErr } = await supabase
+        .from('donation_camps')
+        .update({ status })
+        .eq('id', campId);
+      if (updErr) {
+        setActionMsg(updErr.message);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setActionMsg('Failed to update camp status.');
+    } finally {
+      setBusyRegKey(null);
+    }
   }
 
   return (
@@ -344,6 +374,7 @@ export function OrgCampsManagerClient({
                       <Button
                         size="sm"
                         variant="secondary"
+                        disabled={busyRegKey === `status:${camp.id}`}
                         onClick={() => updateCampStatus(camp.id, 'completed')}
                       >
                         Mark Completed
@@ -351,6 +382,7 @@ export function OrgCampsManagerClient({
                       <Button
                         size="sm"
                         variant="ghost"
+                        disabled={busyRegKey === `status:${camp.id}`}
                         onClick={() => updateCampStatus(camp.id, 'cancelled')}
                       >
                         Cancel Camp
@@ -364,28 +396,38 @@ export function OrgCampsManagerClient({
                     <p className="text-xs font-bold uppercase tracking-wider text-[#59544E]">
                       Registered Attendees
                     </p>
-                    {camp.registrations.map((reg) => (
-                      <div
-                        key={reg.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#E3DDD4] bg-[#FAF8F5] px-3 py-2 text-xs"
-                      >
-                        <span>
-                          User #{reg.user_id.slice(0, 8)} · Status:{' '}
-                          <strong>{reg.status.replace('_', ' ')}</strong>
-                          {reg.notes ? ` · "${reg.notes}"` : ''}
-                        </span>
-                        {reg.status === 'registered' && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => markCampDonation(camp.id, reg.user_id, camp.event_date)}
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Record Verified Donation
-                          </Button>
-                        )}
-                      </div>
-                    ))}
+                    {camp.registrations.map((reg) => {
+                      const rowBusy = busyRegKey === `${camp.id}:${reg.user_id}`;
+                      return (
+                        <div
+                          key={reg.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#E3DDD4] bg-[#FAF8F5] px-3 py-2 text-xs"
+                        >
+                          <span>
+                            <strong>{reg.donor_display_name ?? `User #${reg.user_id.slice(0, 8)}`}</strong>
+                            {reg.donor_blood_group ? ` (${reg.donor_blood_group})` : ''}
+                            {reg.donor_city ? ` · ${reg.donor_city}` : ''} · Status:{' '}
+                            <strong>{reg.status.replace('_', ' ')}</strong>
+                            {reg.notes ? ` · "${reg.notes}"` : ''}
+                          </span>
+                          {reg.status === 'registered' && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={rowBusy}
+                              onClick={() => markCampDonation(camp.id, reg.user_id, camp.event_date)}
+                            >
+                              {rowBusy ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              )}
+                              Record Verified Donation
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </CardContent>

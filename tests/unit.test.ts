@@ -5,6 +5,7 @@ import {
   completeProfileSchema,
   donorProfileSchema,
   bloodRequestSchema,
+  bloodRequestUpdateSchema,
   organizationRegistrationSchema,
   donationConfirmationSchema,
   contactRevealSchema,
@@ -16,6 +17,8 @@ import {
   buildContextualWhatsappUrl,
   formatIndiaPhoneForWhatsapp,
   formatIndiaTelHref,
+  futureIsoDateTime,
+  sanitizeNextPath,
 } from '../src/lib/utils/cn.ts';
 import { MEGHALAYA_LOCATIONS_FALLBACK } from '../src/types/domain.ts';
 
@@ -100,11 +103,26 @@ test('bloodRequestSchema enforces unit bounds, Meghalaya state, and accepts land
     state: 'Meghalaya',
     district: 'East Khasi Hills',
     city: 'Shillong',
-    required_by: '2026-12-20T14:00',
+    required_by: futureIsoDateTime(24),
     urgency: 'urgent',
     contact_number: '9876543210',
   });
   assert.equal(valid.success, true);
+
+  const invalidDate = bloodRequestSchema.safeParse({
+    blood_group: 'O+',
+    units_required: 2,
+    relationship_to_patient: 'family',
+    hospital_name: 'NEIGRIHMS',
+    hospital_address: 'Mawdiangdiang, Shillong',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    required_by: 'not-a-valid-date',
+    urgency: 'urgent',
+    contact_number: '9876543210',
+  });
+  assert.equal(invalidDate.success, false);
 
   const tooManyUnits = bloodRequestSchema.safeParse({
     blood_group: 'O+',
@@ -115,7 +133,7 @@ test('bloodRequestSchema enforces unit bounds, Meghalaya state, and accepts land
     state: 'Meghalaya',
     district: 'East Khasi Hills',
     city: 'Shillong',
-    required_by: '2026-12-20T14:00',
+    required_by: futureIsoDateTime(24),
     urgency: 'urgent',
     contact_number: '9876543210',
   });
@@ -261,4 +279,57 @@ test('getOptionalSupabasePublicConfig supports publishable key and legacy anon f
   else delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (prevAnon !== undefined) process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = prevAnon;
   else delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+});
+
+test('sanitizeNextPath blocks external/protocol-relative open redirects', () => {
+  assert.equal(sanitizeNextPath('/dashboard'), '/dashboard');
+  assert.equal(sanitizeNextPath('/organizations/123?tab=book'), '/organizations/123?tab=book');
+  assert.equal(sanitizeNextPath('//evil.com'), '/dashboard');
+  assert.equal(sanitizeNextPath('/\\evil.com'), '/dashboard');
+  assert.equal(sanitizeNextPath('https://evil.com'), '/dashboard');
+  assert.equal(sanitizeNextPath(undefined, '/organization'), '/organization');
+});
+
+test('security schemas validate bloodRequestUpdateSchema, camp time ordering, org appointment contact, and donation status allowlist', () => {
+  const upd = bloodRequestUpdateSchema.safeParse({
+    units_required: 2,
+    hospital_name: 'NEIGRIHMS',
+    hospital_address: 'Mawdiangdiang, Shillong',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    required_by: futureIsoDateTime(12),
+    urgency: 'critical',
+    contact_number: '9876543210',
+  });
+  assert.equal(upd.success, true);
+
+  const badCampTime = donationCampSchema.safeParse({
+    event_name: 'Camp Time Ordering Check',
+    event_date: '2026-12-28',
+    start_time: '16:00',
+    end_time: '10:00',
+    venue: 'Hall',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    address: 'Shillong Main Road',
+    description: 'Valid description for camp validation.',
+    contact_info: '0364-2224100',
+    max_slots: '',
+  });
+  assert.equal(badCampTime.success, false);
+
+  const badResolvedStatus = donationConfirmationSchema.safeParse({
+    action: 'admin_resolve',
+    donation_id: '550e8400-e29b-41d4-a716-446655440000',
+    resolved_status: 'invalid_status',
+  });
+  assert.equal(badResolvedStatus.success, false);
+
+  const orgApptReveal = contactRevealSchema.safeParse({
+    context_type: 'organization_appointment',
+    context_id: '550e8400-e29b-41d4-a716-446655440000',
+    channel: 'phone',
+  });
+  assert.equal(orgApptReveal.success, true);
 });

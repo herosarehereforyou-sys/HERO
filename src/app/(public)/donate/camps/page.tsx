@@ -17,6 +17,7 @@ export default async function DonateCampsPage({
   const initialFilters = {
     state: sp.state ?? 'Meghalaya',
     district: sp.district ?? '',
+    city: sp.city ?? '',
     from_date: sp.from_date ?? '',
   };
 

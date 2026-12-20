@@ -38,32 +38,41 @@ export function OrgProfileEditorClient({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (name.trim().length < 3 || officialPhone.trim().length < 10 || address.trim().length < 5) {
+      setError('Please enter a valid organization name, 10+ digit official phone, and full address.');
+      return;
+    }
     setSaving(true);
     setSaved(false);
     setError(null);
-    const supabase = createClient();
-    const { error: updErr } = await supabase
-      .from('organizations')
-      .update({
-        name: name.trim(),
-        official_email: officialEmail.trim(),
-        official_phone: officialPhone.trim(),
-        authorized_rep_name: repName.trim(),
-        state: loc.state,
-        district: loc.district,
-        city: loc.city,
-        address: address.trim(),
-        landmark: landmark.trim() || null,
-        postal_code: postalCode.trim() || null,
-        website: website.trim() || null,
-      })
-      .eq('id', org.id);
+    try {
+      const supabase = createClient();
+      const { error: updErr } = await supabase
+        .from('organizations')
+        .update({
+          name: name.trim(),
+          official_email: officialEmail.trim(),
+          official_phone: officialPhone.trim(),
+          authorized_rep_name: repName.trim(),
+          state: loc.state,
+          district: loc.district,
+          city: loc.city,
+          address: address.trim(),
+          landmark: landmark.trim() || null,
+          postal_code: postalCode.trim() || null,
+          website: website.trim() || null,
+        })
+        .eq('id', org.id);
 
-    setSaving(false);
-    if (updErr) setError(updErr.message);
-    else {
-      setSaved(true);
-      router.refresh();
+      if (updErr) setError(updErr.message);
+      else {
+        setSaved(true);
+        router.refresh();
+      }
+    } catch {
+      setError('Failed to save organization profile.');
+    } finally {
+      setSaving(false);
     }
   }
 

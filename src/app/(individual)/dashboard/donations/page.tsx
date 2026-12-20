@@ -2,6 +2,7 @@ import React from 'react';
 import { requireUser } from '@/lib/auth/session';
 import { getUserDonationHistory } from '@/services/donation.service';
 import { DONATION_VERIFICATION_LABELS } from '@/types/domain';
+import { DonationDisputeButton } from '@/components/donations/DonationDisputeButton';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatDate } from '@/lib/utils/cn';
@@ -41,23 +42,32 @@ export default async function DashboardDonationsPage() {
                   </div>
                   <p className="text-xs text-[#59544E]">
                     {formatDate(don.donation_date)}
-                    {don.facility_name ? ` · ${don.facility_name}` : ''}
+                    {don.organization_name || don.facility_name
+                      ? ` · ${don.organization_name ?? don.facility_name}`
+                      : ''}
+                    {don.camp_event_name ? ` (${don.camp_event_name})` : ''}
                   </p>
                 </div>
 
-                <Badge
-                  variant={
-                    don.verification_status === 'organization_verified'
-                      ? 'success'
-                      : don.verification_status === 'disputed'
-                      ? 'danger'
-                      : don.verification_status === 'both_confirmed'
-                      ? 'info'
-                      : 'neutral'
-                  }
-                >
-                  {DONATION_VERIFICATION_LABELS[don.verification_status]}
-                </Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    variant={
+                      don.verification_status === 'organization_verified'
+                        ? 'success'
+                        : don.verification_status === 'disputed'
+                        ? 'danger'
+                        : don.verification_status === 'both_confirmed'
+                        ? 'info'
+                        : 'neutral'
+                    }
+                  >
+                    {DONATION_VERIFICATION_LABELS[don.verification_status]}
+                  </Badge>
+                  {don.pathway === 'individual' &&
+                    ['recipient_reported', 'donor_reported', 'both_confirmed'].includes(
+                      don.verification_status
+                    ) && <DonationDisputeButton donationId={don.id} />}
+                </div>
               </CardContent>
             </Card>
           ))}

@@ -174,7 +174,20 @@ export function VoluntaryDonationSettingsClient({
               </label>
               <Select
                 value={donationStatus}
-                onChange={(e) => setDonationStatus(e.target.value as OrgDonationStatus)}
+                onChange={(e) => {
+                  const next = e.target.value as OrgDonationStatus;
+                  setDonationStatus(next);
+                  if (next === 'accepting_walk_in') {
+                    if (isApproved) setAccepting(true);
+                    setWalkInAllowed(true);
+                    setAppointmentRequired(false);
+                  } else if (next === 'appointment_required') {
+                    if (isApproved) setAccepting(true);
+                    setAppointmentRequired(true);
+                  } else {
+                    setAccepting(false);
+                  }
+                }}
               >
                 <option value="accepting_walk_in">Accepting walk-in donors</option>
                 <option value="appointment_required">Appointment required</option>

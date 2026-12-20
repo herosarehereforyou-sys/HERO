@@ -1,5 +1,6 @@
 import React from 'react';
 import { checkAuthProvidersAvailability } from '@/lib/auth/session';
+import { sanitizeNextPath } from '@/lib/utils/cn';
 import { LoginFormClient } from '@/components/auth/LoginFormClient';
 
 export const metadata = { title: 'Sign In' };
@@ -11,7 +12,7 @@ export default async function LoginPage({
 }) {
   const sp = await searchParams;
   const { googleEnabled, supabaseConfigured } = await checkAuthProvidersAvailability();
-  const nextPath = sp.next && sp.next.startsWith('/') ? sp.next : '/dashboard';
+  const nextPath = sanitizeNextPath(sp.next, '/dashboard');
 
   return (
     <LoginFormClient

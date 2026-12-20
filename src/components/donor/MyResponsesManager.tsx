@@ -73,8 +73,9 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
 
   async function handleDispute(donationId: string) {
     setBusyId(donationId);
+    setMsg(null);
     try {
-      await fetch('/api/donations/confirm', {
+      const res = await fetch('/api/donations/confirm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -83,7 +84,15 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
           notes: 'Disputed by donor from My Responses',
         }),
       });
-      router.refresh();
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setMsg(json.error || 'Could not dispute donation record.');
+      } else {
+        setMsg('Donation flagged for administrator review.');
+        router.refresh();
+      }
+    } catch {
+      setMsg('Network error flagging donation.');
     } finally {
       setBusyId(null);
     }
@@ -91,13 +100,21 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
 
   async function handleWithdraw(responseId: string) {
     setBusyId(responseId);
+    setMsg(null);
     try {
       const supabase = createClient();
-      await supabase
+      const { error } = await supabase
         .from('request_responses')
         .update({ status: 'withdrawn' })
         .eq('id', responseId);
-      router.refresh();
+      if (error) {
+        setMsg(error.message);
+      } else {
+        setMsg('Offer withdrawn.');
+        router.refresh();
+      }
+    } catch {
+      setMsg('Could not withdraw offer.');
     } finally {
       setBusyId(null);
     }

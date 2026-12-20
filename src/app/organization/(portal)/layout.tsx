@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { requireOrganizationAccount } from '@/lib/auth/session';
+import { getUserNotifications } from '@/services/notification.service';
 import { DashboardShell, type NavItem } from '@/components/navigation/DashboardShell';
 import { Card, CardContent } from '@/components/ui/card';
 
@@ -10,6 +11,7 @@ export default async function OrganizationPortalLayout({
   children: React.ReactNode;
 }) {
   const ctx = await requireOrganizationAccount();
+  const { unreadCount } = await getUserNotifications(ctx.user.id, 1);
 
   const navItems: NavItem[] = [
     { href: '/organization', label: 'Overview' },
@@ -20,6 +22,7 @@ export default async function OrganizationPortalLayout({
     { href: '/organization/camps', label: 'Donation Camps' },
     { href: '/organization/donors', label: 'Donor Interest' },
     { href: '/organization/records', label: 'Donation Records' },
+    { href: '/organization/notifications', label: 'Notifications', badge: unreadCount },
     { href: '/organization/settings', label: 'Settings' },
     { href: '/dashboard', label: '→ Individual Dashboard' },
   ];
@@ -32,6 +35,11 @@ export default async function OrganizationPortalLayout({
       userDisplayName={ctx.organization?.name ?? ctx.profile?.display_name ?? 'Organization'}
       userEmail={ctx.user.email ?? ''}
     >
+      {ctx.profile?.account_status === 'suspended' && (
+        <div className="mb-6 rounded-md border border-[#EBBBC1] bg-[#FDECEE] p-4 text-sm text-[#A61B2B]">
+          This account is currently suspended. Public donor listings, blood requirements, and camp actions are disabled. Contact platform administrators for review.
+        </div>
+      )}
       {!ctx.organization ? (
         <Card>
           <CardContent className="p-6 space-y-3">

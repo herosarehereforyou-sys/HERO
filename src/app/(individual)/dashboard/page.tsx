@@ -16,7 +16,7 @@ export default async function DashboardOverviewPage() {
     getUserBloodRequests(ctx.user.id),
     getDonorRequestResponses(ctx.user.id),
     getUserDonationHistory(ctx.user.id),
-    getUserCampRegistrations(ctx.user.id),
+    getUserCampRegistrations(),
   ]);
 
   const activeRequests = myRequests.filter((r) =>

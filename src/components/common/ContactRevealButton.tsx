@@ -11,7 +11,7 @@ import {
 } from '@/lib/utils/cn';
 
 interface ContactRevealButtonProps {
-  contextType: 'donor_profile' | 'blood_request' | 'request_response';
+  contextType: 'donor_profile' | 'blood_request' | 'request_response' | 'organization_appointment';
   contextId: string;
   isAuthenticated: boolean;
   consentEnabled?: boolean;

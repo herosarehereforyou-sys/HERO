@@ -15,8 +15,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
-    const rate = checkRateLimit(`blood-req:${user.id}`, 8, 60 * 60 * 1000);
-    if (!rate.allowed) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('account_status')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (!profile || profile.account_status !== 'active') {
+      return NextResponse.json({ error: 'Active account required to create blood requests' }, { status: 403 });
+    }
+
+    const { data: dbAllowed, error: rateErr } = await supabase.rpc('consume_rate_limit', {
+      p_key: `blood-req:${user.id}`,
+      p_limit: 8,
+      p_window_seconds: 3600,
+    });
+    if (rateErr) {
+      const rate = checkRateLimit(`blood-req:${user.id}`, 8, 60 * 60 * 1000);
+      if (!rate.allowed) {
+        return NextResponse.json({ error: 'Rate limit exceeded for creating blood requests' }, { status: 429 });
+      }
+    } else if (dbAllowed === false) {
       return NextResponse.json({ error: 'Rate limit exceeded for creating blood requests' }, { status: 429 });
     }
 

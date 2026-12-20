@@ -14,8 +14,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Please sign in to submit a report' }, { status: 401 });
     }
 
-    const rate = checkRateLimit(`report:${user.id}`, 10, 60 * 60 * 1000);
-    if (!rate.allowed) {
+    const { data: dbAllowed, error: rateErr } = await supabase.rpc('consume_rate_limit', {
+      p_key: `report:${user.id}`,
+      p_limit: 10,
+      p_window_seconds: 3600,
+    });
+    if (rateErr) {
+      const rate = checkRateLimit(`report:${user.id}`, 10, 60 * 60 * 1000);
+      if (!rate.allowed) {
+        return NextResponse.json({ error: 'Too many reports submitted recently' }, { status: 429 });
+      }
+    } else if (dbAllowed === false) {
       return NextResponse.json({ error: 'Too many reports submitted recently' }, { status: 429 });
     }
 

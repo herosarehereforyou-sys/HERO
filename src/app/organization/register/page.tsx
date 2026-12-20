@@ -1,4 +1,5 @@
 import React from 'react';
+import { redirect } from 'next/navigation';
 import { getCurrentAuthContext } from '@/lib/auth/session';
 import { getActiveLocations } from '@/services/location.service';
 import { SiteHeader } from '@/components/navigation/SiteHeader';
@@ -15,6 +16,10 @@ export default async function OrganizationRegisterPage() {
     getCurrentAuthContext(),
     getActiveLocations(),
   ]);
+
+  if (ctx.user && (!ctx.profile || !ctx.profile.profile_completed || !ctx.profile.phone)) {
+    redirect('/complete-profile?next=/organization/register');
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5]">

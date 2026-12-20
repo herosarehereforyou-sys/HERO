@@ -105,8 +105,9 @@ export async function POST(request: Request) {
         details: { notes: d.notes || null },
       });
 
-      if (service && org) {
-        await service.from('notifications').insert({
+      const notifyClient = service ?? supabase;
+      if (org) {
+        await notifyClient.from('notifications').insert({
           user_id: org.owner_user_id,
           type: 'organization_verification_update',
           title: `Organization status updated: ${d.status}`,
@@ -131,6 +132,19 @@ export async function POST(request: Request) {
         .eq('id', d.user_id);
 
       if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+      if (d.account_status === 'suspended') {
+        await Promise.all([
+          supabase
+            .from('donor_profiles')
+            .update({ availability: 'hidden', public_listing_consent: false })
+            .eq('user_id', d.user_id),
+          supabase
+            .from('organizations')
+            .update({ accepting_voluntary_donors: false, donation_status: 'closed' })
+            .eq('owner_user_id', d.user_id),
+        ]);
+      }
 
       await supabase.from('admin_audit_logs').insert({
         admin_user_id: user.id,

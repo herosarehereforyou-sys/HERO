@@ -7,8 +7,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { formatDate } from '@/lib/utils/cn';
 
 export default async function DashboardCampsPage() {
-  const ctx = await requireUser('/dashboard/camps');
-  const registrations = await getUserCampRegistrations(ctx.user.id);
+  await requireUser('/dashboard/camps');
+  const registrations = await getUserCampRegistrations();
 
   return (
     <div className="space-y-6">
@@ -37,54 +37,43 @@ export default async function DashboardCampsPage() {
         </Card>
       ) : (
         <div className="space-y-3">
-          {registrations.map((reg) => {
-            const camp = reg.donation_camps as unknown as {
-              id: string;
-              event_name: string;
-              event_date: string;
-              venue: string;
-              city: string;
-              district: string;
-              organizations?: { name: string } | null;
-            } | null;
-            return (
-              <Card key={reg.id}>
-                <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <Link
-                      href={`/camps/${reg.camp_id}`}
-                      className="font-editorial text-base font-bold text-[#1F1D1A] hover:text-[#8B1E2B]"
-                    >
-                      {camp?.event_name ?? 'Donation Camp'}
-                    </Link>
-                    <p className="text-xs text-[#59544E]">
-                      {camp?.organizations?.name ? `${camp.organizations.name} · ` : ''}
-                      {camp ? `${formatDate(camp.event_date)} · ${camp.venue}, ${camp.city}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge
-                      variant={
-                        reg.status === 'donation_recorded' || reg.status === 'attended'
-                          ? 'success'
-                          : reg.status === 'cancelled'
-                          ? 'neutral'
-                          : 'info'
-                      }
-                    >
-                      {reg.status.replace('_', ' ')}
-                    </Badge>
-                    <Link
-                      href={`/camps/${reg.camp_id}`}
-                      className="text-xs font-semibold text-[#8B1E2B] hover:underline"
-                    >
-                      Details
-                    </Link>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+          {registrations.map((reg) => (
+            <Card key={reg.id}>
+              <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <Link
+                    href={`/camps/${reg.camp_id}`}
+                    className="font-editorial text-base font-bold text-[#1F1D1A] hover:text-[#8B1E2B]"
+                  >
+                    {reg.event_name}
+                  </Link>
+                  <p className="text-xs text-[#59544E]">
+                    {reg.organization_name} · {formatDate(reg.event_date)} · {reg.venue},{' '}
+                    {reg.city}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant={
+                      reg.status === 'donation_recorded' || reg.status === 'attended'
+                        ? 'success'
+                        : reg.status === 'cancelled'
+                        ? 'neutral'
+                        : 'info'
+                    }
+                  >
+                    {reg.status.replace('_', ' ')}
+                  </Badge>
+                  <Link
+                    href={`/camps/${reg.camp_id}`}
+                    className="text-xs font-semibold text-[#8B1E2B] hover:underline"
+                  >
+                    Details
+                  </Link>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
         </div>
       )}
     </div>

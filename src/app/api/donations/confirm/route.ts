@@ -35,6 +35,7 @@ export async function POST(request: Request) {
       p_thank_you_message: d.thank_you_message ?? null,
       p_notes: d.notes ?? null,
       p_resolved_status: d.resolved_status ?? null,
+      p_blood_group: d.blood_group ?? null,
     });
 
     if (error) {

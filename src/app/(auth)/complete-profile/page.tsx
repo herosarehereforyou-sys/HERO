@@ -1,6 +1,7 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/session';
+import { sanitizeNextPath } from '@/lib/utils/cn';
 import { getActiveLocations } from '@/services/location.service';
 import { CompleteProfileClient } from '@/components/auth/CompleteProfileClient';
 
@@ -12,7 +13,7 @@ export default async function CompleteProfilePage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const nextPath = sp.next && sp.next.startsWith('/') ? sp.next : '/dashboard';
+  const nextPath = sanitizeNextPath(sp.next, '/dashboard');
 
   const [ctx, { locations }] = await Promise.all([
     requireUser('/complete-profile'),

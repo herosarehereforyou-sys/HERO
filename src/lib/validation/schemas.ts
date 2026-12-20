@@ -6,6 +6,12 @@ const meghalayaState = z.literal('Meghalaya', {
   message: 'HERO is currently operating only in Meghalaya, India.',
 });
 
+const validDateTimeString = (msg: string) =>
+  z.string().refine((val) => {
+    if (!val || val.trim().length < 4) return false;
+    return !Number.isNaN(new Date(val).getTime());
+  }, msg);
+
 export const registerIndividualSchema = z.object({
   full_name: z.string().trim().min(2, 'Full name must be at least 2 characters').max(120),
   display_name: z.string().trim().min(2, 'Display name must be at least 2 characters').max(80),
@@ -21,6 +27,7 @@ export const registerIndividualSchema = z.object({
   }, 'You must be at least 18 years old to register'),
   account_intent: z.enum(['donor', 'seeker', 'both']).default('both'),
   blood_group: bloodGroupEnum.optional().or(z.literal('')),
+  contact_sharing_consent: z.boolean().default(false),
   state: meghalayaState,
   district: z.string().trim().min(2).max(80),
   city: z.string().trim().min(2, 'City or town is required').max(80),
@@ -43,6 +50,7 @@ export const completeProfileSchema = z.object({
   }, 'You must be at least 18 years old to register'),
   account_intent: z.enum(['donor', 'seeker', 'both']).default('both'),
   blood_group: bloodGroupEnum.optional().or(z.literal('')),
+  contact_sharing_consent: z.boolean().default(false),
   state: meghalayaState,
   district: z.string().trim().min(2).max(80),
   city: z.string().trim().min(2, 'City or town is required').max(80),
@@ -53,13 +61,23 @@ export const completeProfileSchema = z.object({
 });
 
 export const profileUpdateSchema = z.object({
-  full_name: z.string().trim().min(2).max(120),
-  display_name: z.string().trim().min(2).max(80),
-  phone: z.string().trim().min(10).max(20).optional().or(z.literal('')),
-  date_of_birth: z.string().optional().or(z.literal('')),
+  full_name: z.string().trim().min(2, 'Full name must be at least 2 characters').max(120),
+  display_name: z.string().trim().min(2, 'Display name must be at least 2 characters').max(80),
+  phone: z.string().trim().min(10, 'Valid mobile number is required (minimum 10 digits)').max(20),
+  date_of_birth: z
+    .string()
+    .optional()
+    .or(z.literal(''))
+    .refine((val) => {
+      if (!val) return true;
+      const d = new Date(val);
+      if (Number.isNaN(d.getTime())) return false;
+      const ageYears = (Date.now() - d.getTime()) / (1000 * 60 * 60 * 24 * 365.25);
+      return ageYears >= 18 && ageYears <= 100;
+    }, 'Age must be between 18 and 100 years'),
   state: meghalayaState,
   district: z.string().trim().min(2).max(80),
-  city: z.string().trim().min(2).max(80),
+  city: z.string().trim().min(2, 'City or town is required').max(80),
   locality: z.string().trim().max(120).optional().or(z.literal('')),
 });
 
@@ -78,23 +96,47 @@ export const donorProfileSchema = z.object({
   show_donation_history: z.boolean(),
 });
 
-export const bloodRequestSchema = z.object({
-  blood_group: bloodGroupEnum,
-  units_required: z.coerce.number().int().min(1).max(20),
-  patient_reference: z.string().trim().max(120).optional().or(z.literal('')),
-  relationship_to_patient: z.enum(['self', 'family', 'friend', 'other']),
-  hospital_name: z.string().trim().min(2, 'Hospital name is required').max(150),
-  hospital_address: z.string().trim().min(5, 'Hospital address is required').max(300),
-  landmark: z.string().trim().max(160).optional().or(z.literal('')),
-  postal_code: z.string().trim().max(12).optional().or(z.literal('')),
-  state: meghalayaState,
-  district: z.string().trim().min(2).max(80),
-  city: z.string().trim().min(2, 'City or town is required').max(80),
-  required_by: z.string().min(4, 'Required date and time is required'),
-  urgency: z.enum(['critical', 'urgent', 'standard']),
-  contact_number: z.string().trim().min(10, 'Valid contact number is required').max(20),
-  additional_info: z.string().trim().max(1000).optional().or(z.literal('')),
-});
+export const bloodRequestSchema = z
+  .object({
+    blood_group: bloodGroupEnum,
+    units_required: z.coerce.number().int().min(1).max(20),
+    patient_reference: z.string().trim().max(120).optional().or(z.literal('')),
+    relationship_to_patient: z.enum(['self', 'family', 'friend', 'other']),
+    hospital_name: z.string().trim().min(2, 'Hospital name is required').max(150),
+    hospital_address: z.string().trim().min(5, 'Hospital address is required').max(300),
+    landmark: z.string().trim().max(160).optional().or(z.literal('')),
+    postal_code: z.string().trim().max(12).optional().or(z.literal('')),
+    state: meghalayaState,
+    district: z.string().trim().min(2).max(80),
+    city: z.string().trim().min(2, 'City or town is required').max(80),
+    required_by: validDateTimeString('Enter a valid required date and time'),
+    urgency: z.enum(['critical', 'urgent', 'standard']),
+    contact_number: z.string().trim().min(10, 'Valid contact number is required').max(20),
+    additional_info: z.string().trim().max(1000).optional().or(z.literal('')),
+  })
+  .refine(
+    (d) => new Date(d.required_by).getTime() > Date.now() - 15 * 60 * 1000,
+    { message: 'Required date and time must be in the future', path: ['required_by'] }
+  );
+
+export const bloodRequestUpdateSchema = z
+  .object({
+    units_required: z.coerce.number().int().min(1).max(20),
+    hospital_name: z.string().trim().min(2, 'Hospital name is required').max(150),
+    hospital_address: z.string().trim().min(5, 'Hospital address is required').max(300),
+    landmark: z.string().trim().max(160).optional().or(z.literal('')),
+    postal_code: z.string().trim().max(12).optional().or(z.literal('')),
+    district: z.string().trim().min(2).max(80),
+    city: z.string().trim().min(2, 'City or town is required').max(80),
+    required_by: validDateTimeString('Enter a valid required date and time'),
+    urgency: z.enum(['critical', 'urgent', 'standard']),
+    contact_number: z.string().trim().min(10, 'Valid contact number is required').max(20),
+    additional_info: z.string().trim().max(1000).optional().or(z.literal('')),
+  })
+  .refine(
+    (d) => new Date(d.required_by).getTime() > Date.now() - 15 * 60 * 1000,
+    { message: 'Required date and time must be in the future', path: ['required_by'] }
+  );
 
 export const requestResponseSchema = z.object({
   request_id: z.string().uuid(),
@@ -158,27 +200,36 @@ export const orgAppointmentSchema = z.object({
   notes: z.string().trim().max(500).optional().or(z.literal('')),
 });
 
-export const donationCampSchema = z.object({
-  event_name: z.string().trim().min(3).max(160),
-  event_date: z.string().min(4),
-  start_time: z.string().min(4),
-  end_time: z.string().min(4),
-  venue: z.string().trim().min(3).max(160),
-  state: meghalayaState,
-  district: z.string().trim().min(2).max(80),
-  city: z.string().trim().min(2).max(80),
-  address: z.string().trim().min(5).max(300),
-  landmark: z.string().trim().max(160).optional().or(z.literal('')),
-  postal_code: z.string().trim().max(12).optional().or(z.literal('')),
-  description: z.string().trim().min(10).max(2000),
-  registration_requirements: z.string().trim().max(500).optional().or(z.literal('')),
-  contact_info: z.string().trim().min(5).max(200),
-  max_slots: z.preprocess(
-    (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
-    z.number().int().positive().max(5000).nullable()
-  ),
-  registration_deadline: z.string().optional().or(z.literal('')),
-});
+export const donationCampSchema = z
+  .object({
+    event_name: z.string().trim().min(3).max(160),
+    event_date: validDateTimeString('Enter a valid camp event date'),
+    start_time: z.string().min(4),
+    end_time: z.string().min(4),
+    venue: z.string().trim().min(3).max(160),
+    state: meghalayaState,
+    district: z.string().trim().min(2).max(80),
+    city: z.string().trim().min(2).max(80),
+    address: z.string().trim().min(5).max(300),
+    landmark: z.string().trim().max(160).optional().or(z.literal('')),
+    postal_code: z.string().trim().max(12).optional().or(z.literal('')),
+    description: z.string().trim().min(10).max(2000),
+    registration_requirements: z.string().trim().max(500).optional().or(z.literal('')),
+    contact_info: z.string().trim().min(5).max(200),
+    max_slots: z.preprocess(
+      (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
+      z.number().int().positive().max(5000).nullable()
+    ),
+    registration_deadline: z
+      .string()
+      .optional()
+      .or(z.literal(''))
+      .refine((val) => !val || !Number.isNaN(new Date(val).getTime()), 'Enter a valid registration deadline'),
+  })
+  .refine((d) => d.end_time > d.start_time, {
+    message: 'Camp ending time must be after starting time',
+    path: ['end_time'],
+  });
 
 export const donationConfirmationSchema = z.object({
   action: z.enum(['recipient_confirm', 'donor_confirm', 'org_verify', 'dispute', 'admin_resolve']),
@@ -191,7 +242,18 @@ export const donationConfirmationSchema = z.object({
   donation_date: z.string().optional(),
   thank_you_message: z.string().trim().max(600).optional().nullable(),
   notes: z.string().trim().max(600).optional().nullable(),
-  resolved_status: z.string().optional().nullable(),
+  resolved_status: z
+    .enum([
+      'recipient_reported',
+      'donor_reported',
+      'both_confirmed',
+      'organization_verified',
+      'disputed',
+      'admin_reviewed',
+    ])
+    .optional()
+    .nullable(),
+  blood_group: bloodGroupEnum.optional().nullable(),
 });
 
 export const userReportSchema = z.object({
@@ -202,7 +264,7 @@ export const userReportSchema = z.object({
 });
 
 export const contactRevealSchema = z.object({
-  context_type: z.enum(['donor_profile', 'blood_request', 'request_response']),
+  context_type: z.enum(['donor_profile', 'blood_request', 'request_response', 'organization_appointment']),
   context_id: z.string().uuid(),
   channel: z.enum(['phone', 'whatsapp']),
 });

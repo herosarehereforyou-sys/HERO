@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { completeProfileSchema } from '@/lib/validation/schemas';
+import { sanitizeNextPath } from '@/lib/utils/cn';
 import { BLOOD_GROUPS, type LocationOption } from '@/types/domain';
 import type { AccountIntent, BloodGroup } from '@/types/database';
 import type { ProfileRow } from '@/lib/auth/session';
@@ -44,6 +45,7 @@ export function CompleteProfileClient({
     existingProfile?.account_intent ?? 'both'
   );
   const [bloodGroup, setBloodGroup] = useState<string>('');
+  const [contactSharingConsent, setContactSharingConsent] = useState(false);
   const [loc, setLoc] = useState({
     state: 'Meghalaya',
     district: existingProfile?.district ?? 'East Khasi Hills',
@@ -65,6 +67,7 @@ export function CompleteProfileClient({
       date_of_birth: dob,
       account_intent: accountIntent,
       blood_group: bloodGroup,
+      contact_sharing_consent: contactSharingConsent,
       state: loc.state,
       district: loc.district,
       city: loc.city,
@@ -109,8 +112,31 @@ export function CompleteProfileClient({
         (parsed.data.account_intent === 'donor' || parsed.data.account_intent === 'both') &&
         parsed.data.blood_group
       ) {
-        await supabase.from('donor_profiles').upsert(
-          {
+        const { data: existingDonor } = await supabase
+          .from('donor_profiles')
+          .select('id')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        if (existingDonor) {
+          const { error: donorUpdateErr } = await supabase
+            .from('donor_profiles')
+            .update({
+              display_name: parsed.data.display_name,
+              blood_group: parsed.data.blood_group as BloodGroup,
+              state: parsed.data.state,
+              district: parsed.data.district,
+              city: parsed.data.city,
+              locality: parsed.data.locality || null,
+            })
+            .eq('user_id', userId);
+          if (donorUpdateErr) {
+            setError(donorUpdateErr.message);
+            setSaving(false);
+            return;
+          }
+        } else {
+          const { error: donorInsertErr } = await supabase.from('donor_profiles').insert({
             user_id: userId,
             display_name: parsed.data.display_name,
             blood_group: parsed.data.blood_group as BloodGroup,
@@ -120,13 +146,17 @@ export function CompleteProfileClient({
             locality: parsed.data.locality || null,
             availability: 'available',
             public_listing_consent: true,
-            contact_sharing_consent: true,
-          },
-          { onConflict: 'user_id' }
-        );
+            contact_sharing_consent: parsed.data.contact_sharing_consent,
+          });
+          if (donorInsertErr) {
+            setError(donorInsertErr.message);
+            setSaving(false);
+            return;
+          }
+        }
       }
 
-      router.push(nextPath.startsWith('/') ? nextPath : '/dashboard');
+      router.push(sanitizeNextPath(nextPath, '/dashboard'));
       router.refresh();
     } catch {
       setError('Unexpected error saving your profile.');
@@ -248,6 +278,20 @@ export function CompleteProfileClient({
               placeholder="e.g. Laitumkhrah"
             />
           </div>
+
+          {(accountIntent === 'donor' || accountIntent === 'both') && bloodGroup && (
+            <label className="flex items-start gap-2 rounded-md border border-[#E3DDD4] bg-[#FAF8F5] p-3 text-xs text-[#3D3934]">
+              <input
+                type="checkbox"
+                checked={contactSharingConsent}
+                onChange={(e) => setContactSharingConsent(e.target.checked)}
+                className="mt-0.5 accent-[#8B1E2B]"
+              />
+              <span>
+                Allow signed-in HERO users to view my phone / WhatsApp contact when coordinating an urgent blood need (you can change this anytime in Donor Profile).
+              </span>
+            </label>
+          )}
 
           <label className="flex items-start gap-2 text-xs text-[#3D3934]">
             <input

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { profileUpdateSchema } from '@/lib/validation/schemas';
 import type { ProfileRow } from '@/lib/auth/session';
 import type { LocationOption } from '@/types/domain';
 import { LocationSelector } from '@/components/common/LocationSelector';
@@ -39,9 +40,25 @@ export function ProfileEditorClient({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
     setSaved(false);
     setError(null);
+
+    const parsed = profileUpdateSchema.safeParse({
+      full_name: fullName,
+      display_name: displayName,
+      phone,
+      date_of_birth: dob,
+      state: loc.state,
+      district: loc.district,
+      city: loc.city,
+      locality,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Please check the profile fields.');
+      return;
+    }
+
+    setSaving(true);
     try {
       const supabase = createClient();
       const { error: updErr } = await supabase
@@ -49,14 +66,14 @@ export function ProfileEditorClient({
         .upsert({
           id: userId,
           email,
-          full_name: fullName.trim(),
-          display_name: displayName.trim(),
-          phone: phone.trim() || null,
-          date_of_birth: dob || null,
-          state: loc.state,
-          district: loc.district,
-          city: loc.city,
-          locality: locality.trim() || null,
+          full_name: parsed.data.full_name,
+          display_name: parsed.data.display_name,
+          phone: parsed.data.phone,
+          date_of_birth: parsed.data.date_of_birth || null,
+          state: parsed.data.state,
+          district: parsed.data.district,
+          city: parsed.data.city,
+          locality: parsed.data.locality || null,
         });
 
       if (updErr) {

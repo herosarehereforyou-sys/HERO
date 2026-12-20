@@ -41,6 +41,8 @@ export function AdminLocationsClient({ locations }: { locations: LocationOption[
         setCity('');
         router.refresh();
       }
+    } catch {
+      setError('Network error adding location.');
     } finally {
       setSaving(false);
     }
@@ -52,9 +54,9 @@ export function AdminLocationsClient({ locations }: { locations: LocationOption[
         <h1 className="font-editorial text-2xl font-bold text-[#1F1D1A]">
           Location Management (States, Districts &amp; Cities)
         </h1>
-        <p className="text-sm text-[#59544E]">
-          Add new Indian states, districts, or towns dynamically without changing application code.
-        </p>
+          <p className="text-sm text-[#59544E]">
+            Manage Meghalaya districts and cities dynamically, and stage additional Indian states in the database for future expansion.
+          </p>
       </div>
 
       <Card>

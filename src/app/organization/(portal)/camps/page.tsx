@@ -12,21 +12,16 @@ export default async function OrganizationCampsPage() {
   if (!ctx.organization) return null;
 
   const supabase = await createClient();
-  const { data: camps } = await supabase
-    .from('donation_camps')
-    .select('*')
-    .eq('organization_id', ctx.organization.id)
-    .order('event_date', { ascending: false });
-
-  const campIds = (camps ?? []).map((c) => c.id);
-  const { data: registrations } =
-    campIds.length > 0
-      ? await supabase
-          .from('camp_registrations')
-          .select('*')
-          .in('camp_id', campIds)
-          .order('registered_at', { ascending: false })
-      : { data: [] };
+  const [{ data: camps }, { data: registrations }] = await Promise.all([
+    supabase
+      .from('donation_camps')
+      .select('*')
+      .eq('organization_id', ctx.organization.id)
+      .order('event_date', { ascending: false }),
+    supabase.rpc('get_org_camp_registrations_enriched', {
+      p_organization_id: ctx.organization.id,
+    }),
+  ]);
 
   const enriched = (camps ?? []).map((c) => ({
     ...c,

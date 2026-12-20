@@ -2,10 +2,11 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileText, Upload } from 'lucide-react';
+import { FileText, Trash2, Upload } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { OrganizationRow } from '@/lib/auth/session';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 
 export function OrgVerificationClient({
@@ -28,6 +29,10 @@ export function OrgVerificationClient({
       const supabase = createClient();
       const added: string[] = [];
       for (const file of Array.from(files)) {
+        if (file.size > 5 * 1024 * 1024) {
+          setMsg(`${file.name} exceeds the 5 MB limit.`);
+          continue;
+        }
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
         const path = `${userId}/${Date.now()}-${safeName}`;
         const { error: upErr } = await supabase.storage
@@ -41,13 +46,44 @@ export function OrgVerificationClient({
       }
       if (added.length > 0) {
         const nextPaths = [...org.verification_document_paths, ...added];
-        await supabase
+        const { error: updErr } = await supabase
           .from('organizations')
           .update({ verification_document_paths: nextPaths })
           .eq('id', org.id);
-        setMsg(`${added.length} document(s) uploaded securely.`);
-        router.refresh();
+        if (updErr) {
+          setMsg(`Could not link document(s): ${updErr.message}`);
+        } else {
+          setMsg(`${added.length} document(s) uploaded securely.`);
+          router.refresh();
+        }
       }
+    } catch {
+      setMsg('Unexpected error uploading verification documents.');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleDeleteDoc(pathToRemove: string) {
+    if (org.verification_status === 'approved') return;
+    setUploading(true);
+    setMsg(null);
+    try {
+      const supabase = createClient();
+      const nextPaths = org.verification_document_paths.filter((p) => p !== pathToRemove);
+      const { error: updErr } = await supabase
+        .from('organizations')
+        .update({ verification_document_paths: nextPaths })
+        .eq('id', org.id);
+      if (updErr) {
+        setMsg(`Could not remove document: ${updErr.message}`);
+        return;
+      }
+      await supabase.storage.from('verification-documents').remove([pathToRemove]);
+      setMsg('Document removed.');
+      router.refresh();
+    } catch {
+      setMsg('Failed to remove verification document.');
     } finally {
       setUploading(false);
     }
@@ -97,9 +133,23 @@ export function OrgVerificationClient({
             ) : (
               <ul className="space-y-1.5 text-xs">
                 {org.verification_document_paths.map((p) => (
-                  <li key={p} className="flex items-center gap-2 text-[#3D3934]">
-                    <FileText className="h-3.5 w-3.5 text-[#8B1E2B]" />
-                    <span>{p.split('/').pop()}</span>
+                  <li key={p} className="flex items-center justify-between gap-2 text-[#3D3934]">
+                    <span className="inline-flex items-center gap-2">
+                      <FileText className="h-3.5 w-3.5 text-[#8B1E2B]" />
+                      <span>{p.split('/').pop()}</span>
+                    </span>
+                    {org.verification_status !== 'approved' && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={uploading}
+                        onClick={() => handleDeleteDoc(p)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Remove
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ul>

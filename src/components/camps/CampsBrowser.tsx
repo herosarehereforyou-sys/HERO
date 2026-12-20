@@ -40,6 +40,7 @@ interface CampsBrowserProps {
   initialFilters: {
     state: string;
     district: string;
+    city?: string;
     from_date: string;
   };
   camps: PublicCampCard[];
@@ -55,7 +56,7 @@ export function CampsBrowser({
   const [loc, setLoc] = useState({
     state: initialFilters.state || 'Meghalaya',
     district: initialFilters.district,
-    city: '',
+    city: initialFilters.city ?? '',
   });
   const [fromDate, setFromDate] = useState(initialFilters.from_date);
 
@@ -64,6 +65,7 @@ export function CampsBrowser({
     const params = new URLSearchParams();
     if (loc.state) params.set('state', loc.state);
     if (loc.district) params.set('district', loc.district);
+    if (loc.city) params.set('city', loc.city);
     if (fromDate) params.set('from_date', fromDate);
     router.push(`${basePath}?${params.toString()}`);
   }

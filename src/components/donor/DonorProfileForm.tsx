@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { donorProfileSchema } from '@/lib/validation/schemas';
 import { BLOOD_GROUPS, type LocationOption } from '@/types/domain';
 import type { BloodGroup, DonorAvailability } from '@/types/database';
 import type { DonorProfileRow, ProfileRow } from '@/lib/auth/session';
@@ -31,8 +32,8 @@ export function DonorProfileForm({
     donorProfile?.display_name ?? profile?.display_name ?? ''
   );
   const [phone, setPhone] = useState(profile?.phone ?? '');
-  const [bloodGroup, setBloodGroup] = useState<BloodGroup>(
-    donorProfile?.blood_group ?? 'O+'
+  const [bloodGroup, setBloodGroup] = useState<string>(
+    donorProfile?.blood_group ?? ''
   );
   const [loc, setLoc] = useState({
     state: donorProfile?.state ?? profile?.state ?? 'Meghalaya',
@@ -65,33 +66,56 @@ export function DonorProfileForm({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
     setMessage(null);
     setError(null);
 
+    const parsed = donorProfileSchema.safeParse({
+      display_name: displayName,
+      blood_group: bloodGroup,
+      state: loc.state,
+      district: loc.district,
+      city: loc.city,
+      locality,
+      last_donation_date: lastDonationDate,
+      availability,
+      public_listing_consent: publicListingConsent,
+      contact_sharing_consent: contactSharingConsent,
+      show_contribution_count: showContributionCount,
+      show_donation_history: showDonationHistory,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Please check the donor profile fields.');
+      return;
+    }
+
+    setSaving(true);
     try {
       const supabase = createClient();
       const payload = {
         user_id: userId,
-        display_name: displayName.trim(),
-        blood_group: bloodGroup,
-        state: loc.state,
-        district: loc.district,
-        city: loc.city,
-        locality: locality.trim() || null,
-        last_donation_date: lastDonationDate || null,
-        availability,
-        public_listing_consent: publicListingConsent,
-        contact_sharing_consent: contactSharingConsent,
-        show_contribution_count: showContributionCount,
-        show_donation_history: showDonationHistory,
+        display_name: parsed.data.display_name,
+        blood_group: parsed.data.blood_group as BloodGroup,
+        state: parsed.data.state,
+        district: parsed.data.district,
+        city: parsed.data.city,
+        locality: parsed.data.locality || null,
+        last_donation_date: parsed.data.last_donation_date || null,
+        availability: parsed.data.availability,
+        public_listing_consent: parsed.data.public_listing_consent,
+        contact_sharing_consent: parsed.data.contact_sharing_consent,
+        show_contribution_count: parsed.data.show_contribution_count,
+        show_donation_history: parsed.data.show_donation_history,
       };
 
       if (phone.trim()) {
-        await supabase
+        const { error: phoneErr } = await supabase
           .from('profiles')
           .update({ phone: phone.trim() })
           .eq('id', userId);
+        if (phoneErr) {
+          setError(phoneErr.message);
+          return;
+        }
       }
 
       const { error: upsertErr } = await supabase
@@ -136,9 +160,11 @@ export function DonorProfileForm({
                 Blood Group
               </label>
               <Select
+                required
                 value={bloodGroup}
-                onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
+                onChange={(e) => setBloodGroup(e.target.value)}
               >
+                <option value="">Select blood group</option>
                 {BLOOD_GROUPS.map((bg) => (
                   <option key={bg} value={bg}>
                     {bg}

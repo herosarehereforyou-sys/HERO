@@ -56,20 +56,30 @@ export async function getUserBloodRequests(userId: string) {
   if (reqIds.length === 0) return [];
 
   const [{ data: responses }, { data: donations }] = await Promise.all([
-    supabase
-      .from('request_responses')
-      .select('id, request_id, donor_user_id, status, message, share_contact_consent, created_at')
-      .in('request_id', reqIds)
-      .order('created_at', { ascending: false }),
+    supabase.rpc('get_requester_responses_enriched', { p_request_id: null }),
     supabase
       .from('donations')
       .select('*')
       .in('request_id', reqIds),
   ]);
 
+  const normalizedResponses = (responses ?? []).map((r) => ({
+    id: r.response_id,
+    request_id: r.request_id,
+    donor_user_id: r.donor_user_id,
+    status: r.status,
+    message: r.message,
+    share_contact_consent: r.share_contact_consent,
+    created_at: r.created_at,
+    donor_display_name: r.donor_display_name,
+    donor_blood_group: r.donor_blood_group,
+    donor_city: r.donor_city,
+    donor_district: r.donor_district,
+  }));
+
   return requests.map((req) => ({
     ...req,
-    responses: (responses ?? []).filter((res) => res.request_id === req.id),
+    responses: normalizedResponses.filter((res) => res.request_id === req.id),
     donations: (donations ?? []).filter((don) => don.request_id === req.id),
   }));
 }

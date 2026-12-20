@@ -109,3 +109,18 @@ export function buildContextualWhatsappUrl(
   const message = buildContextualWhatsappMessage(context);
   return `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`;
 }
+
+/**
+ * Restricts post-auth redirect targets to safe internal paths (blocks protocol-relative //evil.com and /\evil.com).
+ */
+export function sanitizeNextPath(
+  rawNext: string | null | undefined,
+  fallback = '/dashboard'
+): string {
+  if (!rawNext || typeof rawNext !== 'string') return fallback;
+  const trimmed = rawNext.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
+    return fallback;
+  }
+  return trimmed;
+}

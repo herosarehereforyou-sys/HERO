@@ -13,6 +13,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('account_status')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (!profile || profile.account_status !== 'active') {
+      return NextResponse.json({ error: 'Active account required' }, { status: 403 });
+    }
+
     const { data: org } = await supabase
       .from('organizations')
       .select('id, verification_status')

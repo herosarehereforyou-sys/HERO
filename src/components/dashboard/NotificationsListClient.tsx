@@ -28,23 +28,46 @@ export function NotificationsListClient({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function markOneRead(id: string) {
-    const supabase = createClient();
-    await supabase.from('notifications').update({ is_read: true }).eq('id', id);
-    router.refresh();
+    setError(null);
+    try {
+      const supabase = createClient();
+      const { error: updErr } = await supabase
+        .from('notifications')
+        .update({ is_read: true })
+        .eq('id', id);
+      if (updErr) {
+        setError(updErr.message);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setError('Could not update notification.');
+    }
   }
 
   async function markAllRead() {
     setBusy(true);
-    const supabase = createClient();
-    await supabase
-      .from('notifications')
-      .update({ is_read: true })
-      .eq('user_id', userId)
-      .eq('is_read', false);
-    setBusy(false);
-    router.refresh();
+    setError(null);
+    try {
+      const supabase = createClient();
+      const { error: updErr } = await supabase
+        .from('notifications')
+        .update({ is_read: true })
+        .eq('user_id', userId)
+        .eq('is_read', false);
+      if (updErr) {
+        setError(updErr.message);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setError('Could not mark notifications as read.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   const unread = notifications.filter((n) => !n.is_read).length;
@@ -65,6 +88,12 @@ export function NotificationsListClient({
           </Button>
         )}
       </div>
+
+      {error && (
+        <div className="rounded-md border border-[#EBBBC1] bg-[#FDECEE] p-3 text-xs text-[#A61B2B]">
+          {error}
+        </div>
+      )}
 
       {notifications.length === 0 ? (
         <Card>

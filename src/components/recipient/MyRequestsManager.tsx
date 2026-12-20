@@ -2,8 +2,9 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Heart, Loader2, Plus } from 'lucide-react';
+import { CheckCircle2, Heart, Loader2, Pencil, Plus } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { DonationDisputeButton } from '@/components/donations/DonationDisputeButton';
 import {
   BLOOD_GROUPS,
   DONATION_VERIFICATION_LABELS,
@@ -28,6 +29,8 @@ interface RequestWithRelations {
   relationship_to_patient: 'self' | 'family' | 'friend' | 'other';
   hospital_name: string;
   hospital_address: string;
+  landmark?: string | null;
+  postal_code?: string | null;
   state: string;
   district: string;
   city: string;
@@ -44,6 +47,10 @@ interface RequestWithRelations {
     message: string | null;
     share_contact_consent: boolean;
     created_at: string;
+    donor_display_name?: string;
+    donor_blood_group?: BloodGroup | null;
+    donor_city?: string;
+    donor_district?: string;
   }[];
   donations: {
     id: string;
@@ -95,7 +102,17 @@ export function MyRequestsManager({
   );
   const [confirmUnits, setConfirmUnits] = useState('1');
   const [confirming, setConfirming] = useState(false);
+  const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [editingReqId, setEditingReqId] = useState<string | null>(null);
+  const [editHospitalName, setEditHospitalName] = useState('');
+  const [editHospitalAddress, setEditHospitalAddress] = useState('');
+  const [editUnits, setEditUnits] = useState('1');
+  const [editUrgency, setEditUrgency] = useState<RequestUrgency>('urgent');
+  const [editRequiredBy, setEditRequiredBy] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editAdditionalInfo, setEditAdditionalInfo] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
 
   async function handleCreateRequest(e: React.FormEvent) {
     e.preventDefault();
@@ -130,6 +147,10 @@ export function MyRequestsManager({
       }
       setHospitalName('');
       setHospitalAddress('');
+      setLandmark('');
+      setPostalCode('');
+      setUnits('1');
+      setUrgency('urgent');
       setPatientRef('');
       setAdditionalInfo('');
       setShowCreate(false);
@@ -142,9 +163,93 @@ export function MyRequestsManager({
   }
 
   async function handleStatusChange(requestId: string, status: 'cancelled' | 'fulfilled') {
-    const supabase = createClient();
-    await supabase.from('blood_requests').update({ status }).eq('id', requestId);
-    router.refresh();
+    setBusyRequestId(requestId);
+    setActionMsg(null);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.from('blood_requests').update({ status }).eq('id', requestId);
+      if (error) {
+        setActionMsg(error.message);
+      } else {
+        setActionMsg(`Request marked as ${status}.`);
+        router.refresh();
+      }
+    } catch {
+      setActionMsg('Failed to update request status.');
+    } finally {
+      setBusyRequestId(null);
+    }
+  }
+
+  async function handleAcceptResponse(responseId: string) {
+    setBusyRequestId(responseId);
+    setActionMsg(null);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from('request_responses')
+        .update({ status: 'accepted' })
+        .eq('id', responseId);
+      if (error) {
+        setActionMsg(error.message);
+      } else {
+        setActionMsg('Donor offer accepted. Coordinate directly via phone or WhatsApp.');
+        router.refresh();
+      }
+    } catch {
+      setActionMsg('Failed to accept donor offer.');
+    } finally {
+      setBusyRequestId(null);
+    }
+  }
+
+  function startEdit(req: RequestWithRelations) {
+    setEditingReqId(req.id);
+    setEditHospitalName(req.hospital_name);
+    setEditHospitalAddress(req.hospital_address);
+    setEditUnits(String(req.units_required));
+    setEditUrgency(req.urgency);
+    setEditRequiredBy(req.required_by.slice(0, 16));
+    setEditPhone(req.contact_number);
+    setEditAdditionalInfo(req.additional_info ?? '');
+    setActionMsg(null);
+  }
+
+  async function handleSaveEdit(e: React.FormEvent, req: RequestWithRelations) {
+    e.preventDefault();
+    setEditSaving(true);
+    setActionMsg(null);
+    try {
+      const res = await fetch(`/api/requests/${req.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          units_required: Number(editUnits),
+          hospital_name: editHospitalName,
+          hospital_address: editHospitalAddress,
+          landmark: req.landmark ?? '',
+          postal_code: req.postal_code ?? '',
+          district: req.district,
+          city: req.city,
+          required_by: editRequiredBy,
+          urgency: editUrgency,
+          contact_number: editPhone,
+          additional_info: editAdditionalInfo,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setActionMsg(json.error || 'Could not update request.');
+      } else {
+        setEditingReqId(null);
+        setActionMsg('Blood request updated.');
+        router.refresh();
+      }
+    } catch {
+      setActionMsg('Network error updating request.');
+    } finally {
+      setEditSaving(false);
+    }
   }
 
   async function handleConfirmReceived(e: React.FormEvent) {
@@ -422,19 +527,32 @@ export function MyRequestsManager({
                   </div>
 
                   {['active', 'partially_fulfilled'].includes(req.status) && (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={busyRequestId === req.id}
+                        onClick={() => startEdit(req)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </Button>
                       <Button
                         type="button"
                         size="sm"
                         variant="secondary"
+                        disabled={busyRequestId === req.id}
                         onClick={() => handleStatusChange(req.id, 'fulfilled')}
                       >
+                        {busyRequestId === req.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                         Mark Fulfilled
                       </Button>
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
+                        disabled={busyRequestId === req.id}
                         onClick={() => handleStatusChange(req.id, 'cancelled')}
                       >
                         Cancel
@@ -442,6 +560,111 @@ export function MyRequestsManager({
                     </div>
                   )}
                 </div>
+
+                {editingReqId === req.id && (
+                  <form
+                    onSubmit={(e) => handleSaveEdit(e, req)}
+                    className="rounded-md border border-[#E3DDD4] bg-[#FAF8F5] p-4 space-y-3"
+                  >
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#8B1E2B]">
+                      Edit Active Blood Request
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[#59544E]">
+                          Units Required
+                        </label>
+                        <Input
+                          type="number"
+                          min={Math.max(1, req.units_fulfilled)}
+                          max={20}
+                          required
+                          value={editUnits}
+                          onChange={(e) => setEditUnits(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[#59544E]">
+                          Urgency
+                        </label>
+                        <Select
+                          value={editUrgency}
+                          onChange={(e) => setEditUrgency(e.target.value as RequestUrgency)}
+                        >
+                          <option value="critical">Critical (Immediate)</option>
+                          <option value="urgent">Urgent (Within 24h)</option>
+                          <option value="standard">Standard</option>
+                        </Select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[#59544E]">
+                          Required By
+                        </label>
+                        <Input
+                          type="datetime-local"
+                          required
+                          value={editRequiredBy}
+                          onChange={(e) => setEditRequiredBy(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[#59544E]">
+                          Hospital Name
+                        </label>
+                        <Input
+                          required
+                          value={editHospitalName}
+                          onChange={(e) => setEditHospitalName(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[#59544E]">
+                          Coordinator Phone
+                        </label>
+                        <Input
+                          required
+                          value={editPhone}
+                          onChange={(e) => setEditPhone(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[#59544E]">
+                        Hospital Address
+                      </label>
+                      <Input
+                        required
+                        value={editHospitalAddress}
+                        onChange={(e) => setEditHospitalAddress(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[#59544E]">
+                        Additional Info
+                      </label>
+                      <Textarea
+                        value={editAdditionalInfo}
+                        onChange={(e) => setEditAdditionalInfo(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button type="submit" size="sm" disabled={editSaving}>
+                        {editSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Save Changes
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setEditingReqId(null)}
+                      >
+                        Cancel Edit
+                      </Button>
+                    </div>
+                  </form>
+                )}
 
                 <div className="border-t border-[#EFECE6] pt-3 space-y-3">
                   <p className="text-xs font-bold uppercase tracking-wider text-[#59544E]">
@@ -475,20 +698,28 @@ export function MyRequestsManager({
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="text-xs">
                                 <span className="font-semibold text-[#1F1D1A]">
-                                  Donor Offer #{resp.id.slice(0, 8)}
+                                  {resp.donor_display_name ?? `Donor Offer #${resp.id.slice(0, 8)}`}
+                                  {resp.donor_blood_group ? ` (${resp.donor_blood_group})` : ''}
                                 </span>{' '}
-                                · <span className="capitalize">{resp.status}</span>
+                                {resp.donor_city ? `· ${resp.donor_city} ` : ''}·{' '}
+                                <span className="capitalize">{resp.status}</span>
                                 {resp.message && (
                                   <p className="mt-1 text-[#4A453F]">&ldquo;{resp.message}&rdquo;</p>
                                 )}
                               </div>
 
-                              {existingDonation && (
-                                <Badge variant="success">
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  {DONATION_VERIFICATION_LABELS[existingDonation.verification_status]}
-                                </Badge>
-                              )}
+                              <div className="flex flex-wrap items-center gap-2">
+                                {existingDonation && (
+                                  <Badge variant="success">
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    {DONATION_VERIFICATION_LABELS[existingDonation.verification_status]}
+                                  </Badge>
+                                )}
+                                {existingDonation &&
+                                  ['recipient_reported', 'donor_reported', 'both_confirmed'].includes(
+                                    existingDonation.verification_status
+                                  ) && <DonationDisputeButton donationId={existingDonation.id} />}
+                              </div>
                             </div>
 
                             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -505,21 +736,34 @@ export function MyRequestsManager({
                                 }}
                               />
 
-                              {!recipientAlreadyConfirmed && resp.status !== 'withdrawn' && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  onClick={() =>
-                                    setConfirmTarget({
-                                      requestId: req.id,
-                                      donorUserId: resp.donor_user_id,
-                                    })
-                                  }
-                                >
-                                  <Heart className="h-3.5 w-3.5" />
-                                  I received blood from this donor
-                                </Button>
-                              )}
+                              <div className="flex flex-wrap gap-2">
+                                {resp.status === 'interested' && !recipientAlreadyConfirmed && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={busyRequestId === resp.id}
+                                    onClick={() => handleAcceptResponse(resp.id)}
+                                  >
+                                    Accept Offer
+                                  </Button>
+                                )}
+                                {!recipientAlreadyConfirmed && resp.status !== 'withdrawn' && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() =>
+                                      setConfirmTarget({
+                                        requestId: req.id,
+                                        donorUserId: resp.donor_user_id,
+                                      })
+                                    }
+                                  >
+                                    <Heart className="h-3.5 w-3.5" />
+                                    I received blood from this donor
+                                  </Button>
+                                )}
+                              </div>
                             </div>
 
                             {confirmTarget?.requestId === req.id &&

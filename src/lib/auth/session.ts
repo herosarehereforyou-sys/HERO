@@ -50,6 +50,9 @@ export async function requireSuperAdmin() {
 
 export async function requireOrganizationAccount() {
   const ctx = await requireUser('/organization');
+  if (!ctx.profile || !ctx.profile.profile_completed) {
+    redirect('/complete-profile?next=/organization');
+  }
   return ctx;
 }
 

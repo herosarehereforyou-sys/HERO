@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { sanitizeNextPath } from '@/lib/utils/cn';
 import { GoogleLoginButton } from '@/components/auth/GoogleLoginButton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -48,7 +49,7 @@ export function LoginFormClient({
         setLoading(false);
         return;
       }
-      router.push(nextPath.startsWith('/') ? nextPath : '/dashboard');
+      router.push(sanitizeNextPath(nextPath, '/dashboard'));
       router.refresh();
     } catch {
       setError('Failed to sign in. Please try again.');

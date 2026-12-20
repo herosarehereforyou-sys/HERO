@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Plus } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { orgBloodRequirementSchema } from '@/lib/validation/schemas';
 import type { OrganizationRow } from '@/lib/auth/session';
 import type { BloodGroup, Database, RequestUrgency } from '@/types/database';
 import { BLOOD_GROUPS, URGENCY_LABELS, type LocationOption } from '@/types/domain';
@@ -43,34 +44,95 @@ export function OrgBloodRequestsClient({
   async function handlePublish(e: React.FormEvent) {
     e.preventDefault();
     if (!isApproved) return;
-    setSaving(true);
     setError(null);
-    const supabase = createClient();
-    const { error: insErr } = await supabase.from('organization_requests').insert({
-      organization_id: org.id,
+
+    const parsed = orgBloodRequirementSchema.safeParse({
       blood_group: bloodGroup,
-      units_required: Number(units),
-      facility_name: facilityName.trim(),
+      units_required: units,
+      facility_name: facilityName,
       state: loc.state,
       district: loc.district,
       city: loc.city,
       required_date: requiredDate,
       urgency,
-      contact_instructions: instructions.trim(),
+      contact_instructions: instructions,
     });
-    setSaving(false);
-    if (insErr) {
-      setError(insErr.message);
-    } else {
-      setShowForm(false);
-      router.refresh();
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Please check requirement details.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const supabase = createClient();
+      const { error: insErr } = await supabase.from('organization_requests').insert({
+        organization_id: org.id,
+        blood_group: parsed.data.blood_group as BloodGroup,
+        units_required: parsed.data.units_required,
+        facility_name: parsed.data.facility_name,
+        state: parsed.data.state,
+        district: parsed.data.district,
+        city: parsed.data.city,
+        required_date: parsed.data.required_date,
+        urgency: parsed.data.urgency,
+        contact_instructions: parsed.data.contact_instructions,
+      });
+      if (insErr) {
+        setError(insErr.message);
+      } else {
+        setShowForm(false);
+        router.refresh();
+      }
+    } catch {
+      setError('Failed to publish blood requirement.');
+    } finally {
+      setSaving(false);
     }
   }
 
   async function updateStatus(id: string, status: 'fulfilled' | 'cancelled') {
-    const supabase = createClient();
-    await supabase.from('organization_requests').update({ status }).eq('id', id);
-    router.refresh();
+    setError(null);
+    setSaving(true);
+    try {
+      const supabase = createClient();
+      const { error: updErr } = await supabase
+        .from('organization_requests')
+        .update({ status })
+        .eq('id', id);
+      if (updErr) {
+        setError(updErr.message);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setError('Failed to update status.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function incrementUnitsFulfilled(req: OrgRequestRow) {
+    setError(null);
+    setSaving(true);
+    try {
+      const nextUnits = Math.min(req.units_required, req.units_fulfilled + 1);
+      const nextStatus =
+        nextUnits >= req.units_required ? 'fulfilled' : 'partially_fulfilled';
+      const supabase = createClient();
+      const { error: updErr } = await supabase
+        .from('organization_requests')
+        .update({ units_fulfilled: nextUnits, status: nextStatus })
+        .eq('id', req.id);
+      if (updErr) {
+        setError(updErr.message);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setError('Failed to update fulfilled units.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -227,10 +289,19 @@ export function OrgBloodRequestsClient({
                   </p>
                 </div>
                 {['active', 'partially_fulfilled'].includes(req.status) && (
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"
                       variant="secondary"
+                      disabled={saving}
+                      onClick={() => incrementUnitsFulfilled(req)}
+                    >
+                      +1 Unit Fulfilled
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={saving}
                       onClick={() => updateStatus(req.id, 'fulfilled')}
                     >
                       Mark Fulfilled
@@ -238,6 +309,7 @@ export function OrgBloodRequestsClient({
                     <Button
                       size="sm"
                       variant="ghost"
+                      disabled={saving}
                       onClick={() => updateStatus(req.id, 'cancelled')}
                     >
                       Cancel

@@ -74,19 +74,22 @@ export async function getPublicOrganization(orgId: string) {
 export async function listActiveOrgRequirements(filters: { district?: string; blood_group?: BloodGroup } = {}) {
   try {
     const supabase = await createClient();
-    let query = supabase
-      .from('organization_requests')
-      .select('*, organizations!inner(id, name, organization_type, verification_status)')
-      .in('status', ['active', 'partially_fulfilled'])
-      .eq('organizations.verification_status', 'approved')
-      .order('required_date', { ascending: true });
+    const { data, error } = await supabase.rpc('list_public_org_requirements', {
+      p_state: 'Meghalaya',
+      p_district: filters.district || null,
+      p_blood_group: filters.blood_group || null,
+    });
 
-    if (filters.district) query = query.eq('district', filters.district);
-    if (filters.blood_group) query = query.eq('blood_group', filters.blood_group);
-
-    const { data, error } = await query;
     if (error) return [];
-    return data ?? [];
+    return (data ?? []).map((row) => ({
+      ...row,
+      organizations: {
+        id: row.organization_id,
+        name: row.organization_name,
+        organization_type: row.organization_type,
+        verification_status: 'approved' as const,
+      },
+    }));
   } catch {
     return [];
   }

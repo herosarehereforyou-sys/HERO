@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 export interface PublicCampFilters {
   state?: string;
   district?: string;
+  city?: string;
   from_date?: string;
 }
 
@@ -13,6 +14,7 @@ export async function listPublicCamps(filters: PublicCampFilters = {}) {
       p_state: filters.state || 'Meghalaya',
       p_district: filters.district || null,
       p_from_date: filters.from_date || null,
+      p_city: filters.city || null,
     });
 
     if (error) {
@@ -26,46 +28,22 @@ export async function listPublicCamps(filters: PublicCampFilters = {}) {
 
 export async function getPublicCamp(campId: string) {
   try {
-    const { camps } = await listPublicCamps({ state: '' });
-    const camp = camps.find((c) => c.id === campId) ?? null;
-    if (!camp) {
-      // Check direct query in case it's completed/past
-      const supabase = await createClient();
-      const { data } = await supabase
-        .from('donation_camps')
-        .select('*, organizations!inner(id, name, organization_type, verification_status)')
-        .eq('id', campId)
-        .eq('organizations.verification_status', 'approved')
-        .maybeSingle();
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc('get_public_camp', {
+      p_camp_id: campId,
+    });
 
-      if (!data) return { camp: null, error: 'Donation camp not found' };
-      const org = data.organizations as unknown as {
-        name: string;
-        organization_type: 'hospital' | 'licensed_blood_bank' | 'donation_organization';
-      };
-      return {
-        camp: {
-          ...data,
-          organization_name: org.name,
-          organization_type: org.organization_type,
-          registered_count: 0,
-        },
-        error: null,
-      };
+    if (error || !data || data.length === 0) {
+      return { camp: null, error: error?.message ?? 'Donation camp not found' };
     }
-    return { camp, error: null };
+    return { camp: data[0], error: null };
   } catch (err) {
     return { camp: null, error: err instanceof Error ? err.message : 'Failed to load camp' };
   }
 }
 
-export async function getUserCampRegistrations(userId: string) {
+export async function getUserCampRegistrations() {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from('camp_registrations')
-    .select('*, donation_camps(*, organizations(name, organization_type))')
-    .eq('user_id', userId)
-    .order('registered_at', { ascending: false });
-
+  const { data } = await supabase.rpc('get_my_camp_registrations');
   return data ?? [];
 }

@@ -13,6 +13,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role, account_status, profile_completed, phone')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (!profile || profile.account_status !== 'active') {
+      return NextResponse.json({ error: 'Active account required to register an organization' }, { status: 403 });
+    }
+    if (!profile.profile_completed || !profile.phone) {
+      return NextResponse.json(
+        { error: 'Please complete your individual profile before registering an organization.' },
+        { status: 400 }
+      );
+    }
+
     const body = await request.json();
     const parsed = organizationRegistrationSchema.safeParse(body);
     if (!parsed.success) {
@@ -65,14 +81,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    // Create default donation_centers row & switch profile role to organization (non-admin)
-    await Promise.all([
+    // Create default donation_centers row & switch individual profile role to organization (never demote super_admin)
+    const ops: PromiseLike<unknown>[] = [
       supabase.from('donation_centers').insert({
         organization_id: org.id,
         facility_address: d.address,
       }),
-      supabase.from('profiles').update({ role: 'organization' }).eq('id', user.id),
-    ]);
+    ];
+    if (profile.role === 'individual') {
+      ops.push(supabase.from('profiles').update({ role: 'organization' }).eq('id', user.id));
+    }
+    await Promise.all(ops);
 
     return NextResponse.json({ id: org.id }, { status: 201 });
   } catch {

@@ -20,69 +20,21 @@ export async function POST(
       action?: 'register' | 'cancel';
       notes?: string;
     };
-    const action = body.action ?? 'register';
+    const action = body.action === 'cancel' ? 'cancel' : 'register';
 
-    if (action === 'cancel') {
-      const { error } = await supabase
-        .from('camp_registrations')
-        .update({ status: 'cancelled' })
-        .eq('camp_id', campId)
-        .eq('user_id', user.id);
+    const { data, error } = await supabase.rpc('register_for_camp_atomic', {
+      p_camp_id: campId,
+      p_action: action,
+      p_notes: body.notes ?? null,
+    });
 
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-      return NextResponse.json({ status: 'cancelled' });
+    if (error) {
+      const msg = error.message ?? 'Could not process camp registration';
+      const status = msg.toLowerCase().includes('already') || msg.toLowerCase().includes('full') ? 409 : 400;
+      return NextResponse.json({ error: msg }, { status });
     }
 
-    // Check camp slots if configured
-    const { data: camp } = await supabase
-      .from('donation_camps')
-      .select('id, max_slots, event_name, status')
-      .eq('id', campId)
-      .maybeSingle();
-
-    if (!camp || !['upcoming', 'ongoing'].includes(camp.status)) {
-      return NextResponse.json({ error: 'This camp is not open for registration.' }, { status: 400 });
-    }
-
-    if (camp.max_slots !== null) {
-      const { count } = await supabase
-        .from('camp_registrations')
-        .select('id', { count: 'exact', head: true })
-        .eq('camp_id', campId)
-        .neq('status', 'cancelled');
-
-      if ((count ?? 0) >= camp.max_slots) {
-        return NextResponse.json({ error: 'All configured registration slots are full.' }, { status: 409 });
-      }
-    }
-
-    const { data: existing } = await supabase
-      .from('camp_registrations')
-      .select('id, status')
-      .eq('camp_id', campId)
-      .eq('user_id', user.id)
-      .maybeSingle();
-
-    if (existing && existing.status !== 'cancelled') {
-      return NextResponse.json({ error: 'You are already registered for this camp.' }, { status: 409 });
-    }
-
-    if (existing && existing.status === 'cancelled') {
-      const { error } = await supabase
-        .from('camp_registrations')
-        .update({ status: 'registered', notes: body.notes || null })
-        .eq('id', existing.id);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-    } else {
-      const { error } = await supabase.from('camp_registrations').insert({
-        camp_id: campId,
-        user_id: user.id,
-        notes: body.notes || null,
-      });
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-    }
-
-    return NextResponse.json({ status: 'registered' });
+    return NextResponse.json({ status: data ?? action });
   } catch {
     return NextResponse.json({ error: 'Failed to process camp registration' }, { status: 500 });
   }

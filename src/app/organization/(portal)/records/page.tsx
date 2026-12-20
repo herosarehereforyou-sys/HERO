@@ -11,11 +11,9 @@ export default async function OrganizationRecordsPage() {
   if (!ctx.organization) return null;
 
   const supabase = await createClient();
-  const { data: donations } = await supabase
-    .from('donations')
-    .select('*')
-    .eq('organization_id', ctx.organization.id)
-    .order('donation_date', { ascending: false });
+  const { data: donations } = await supabase.rpc('get_org_donations_enriched', {
+    p_organization_id: ctx.organization.id,
+  });
 
   const items = donations ?? [];
 
@@ -47,13 +45,16 @@ export default async function OrganizationRecordsPage() {
                 <li key={d.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <Badge variant="brand">{d.blood_group}</Badge>{' '}
-                    <span className="font-semibold text-[#1F1D1A] capitalize">
-                      {d.pathway} · {d.units} unit(s)
+                    <span className="font-semibold text-[#1F1D1A]">
+                      {d.donor_display_name}
                     </span>{' '}
-                    · <span className="text-[#59544E]">{formatDate(d.donation_date)}</span>
-                    <p className="mt-0.5 font-mono text-[11px] text-[#78726B]">
-                      Donor: {d.donor_user_id.slice(0, 8)}
-                    </p>
+                    · <span className="capitalize">{d.pathway}</span> · {d.units} unit(s) ·{' '}
+                    <span className="text-[#59544E]">{formatDate(d.donation_date)}</span>
+                    {d.camp_event_name && (
+                      <p className="mt-0.5 text-[11px] text-[#78726B]">
+                        Camp: {d.camp_event_name}
+                      </p>
+                    )}
                   </div>
                   <Badge variant="success">
                     {DONATION_VERIFICATION_LABELS[d.verification_status]}

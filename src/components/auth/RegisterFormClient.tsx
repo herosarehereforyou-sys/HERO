@@ -42,6 +42,7 @@ export function RegisterFormClient({
     city: 'Shillong',
   });
   const [locality, setLocality] = useState('');
+  const [contactSharingConsent, setContactSharingConsent] = useState(false);
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +70,7 @@ export function RegisterFormClient({
       date_of_birth: dob,
       account_intent: accountIntent,
       blood_group: bloodGroup,
+      contact_sharing_consent: contactSharingConsent,
       state: loc.state,
       district: loc.district,
       city: loc.city,
@@ -96,6 +98,7 @@ export function RegisterFormClient({
             date_of_birth: parsed.data.date_of_birth,
             account_intent: parsed.data.account_intent,
             blood_group: parsed.data.blood_group || null,
+            contact_sharing_consent: parsed.data.contact_sharing_consent ? 'true' : 'false',
             state: parsed.data.state,
             district: parsed.data.district,
             city: parsed.data.city,
@@ -163,7 +166,7 @@ export function RegisterFormClient({
               locality: parsed.data.locality || null,
               availability: 'available',
               public_listing_consent: true,
-              contact_sharing_consent: true,
+              contact_sharing_consent: parsed.data.contact_sharing_consent,
             },
             { onConflict: 'user_id' }
           );
@@ -374,6 +377,20 @@ export function RegisterFormClient({
               placeholder="e.g. Laitumkhrah"
             />
           </div>
+
+          {(accountIntent === 'donor' || accountIntent === 'both') && bloodGroup && (
+            <label className="flex items-start gap-2 rounded-md border border-[#E3DDD4] bg-[#FAF8F5] p-3 text-xs text-[#3D3934]">
+              <input
+                type="checkbox"
+                checked={contactSharingConsent}
+                onChange={(e) => setContactSharingConsent(e.target.checked)}
+                className="mt-0.5 accent-[#8B1E2B]"
+              />
+              <span>
+                Allow signed-in HERO users to view my phone / WhatsApp contact when coordinating an urgent blood need (you can change this anytime in Donor Profile).
+              </span>
+            </label>
+          )}
 
           <label className="flex items-start gap-2 text-xs text-[#3D3934]">
             <input

@@ -9,16 +9,12 @@ export default async function OrganizationDonorsPage() {
 
   const supabase = await createClient();
   const [{ data: appointments }, { data: donations }] = await Promise.all([
-    supabase
-      .from('organization_appointments')
-      .select('*')
-      .eq('organization_id', ctx.organization.id)
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('donations')
-      .select('*')
-      .eq('organization_id', ctx.organization.id)
-      .order('donation_date', { ascending: false }),
+    supabase.rpc('get_org_appointments_enriched', {
+      p_organization_id: ctx.organization.id,
+    }),
+    supabase.rpc('get_org_donations_enriched', {
+      p_organization_id: ctx.organization.id,
+    }),
   ]);
 
   return (

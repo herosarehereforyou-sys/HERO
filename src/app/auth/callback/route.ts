@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
+import { sanitizeNextPath } from '@/lib/utils/cn';
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -8,7 +9,7 @@ export async function GET(request: Request) {
   const cookieStore = await cookies();
   const cookieNext = cookieStore.get('hero_auth_next')?.value;
   const rawNext = searchParams.get('next') ?? cookieNext ?? '/dashboard';
-  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard';
+  const next = sanitizeNextPath(rawNext, '/dashboard');
 
   if (code) {
     const supabase = await createClient();

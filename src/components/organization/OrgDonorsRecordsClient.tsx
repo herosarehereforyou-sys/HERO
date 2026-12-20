@@ -2,18 +2,48 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { OrganizationRow } from '@/lib/auth/session';
-import type { Database } from '@/types/database';
+import type { AppointmentStatus, BloodGroup, DonationPathway, DonationVerificationStatus } from '@/types/database';
+import { BLOOD_GROUPS, DONATION_VERIFICATION_LABELS } from '@/types/domain';
+import { ContactRevealButton } from '@/components/common/ContactRevealButton';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Input, Select } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { formatDate } from '@/lib/utils/cn';
 
-type AppointmentRow = Database['public']['Tables']['organization_appointments']['Row'];
-type DonationRow = Database['public']['Tables']['donations']['Row'];
+export interface EnrichedOrgAppointment {
+  id: string;
+  organization_id: string;
+  donor_user_id: string;
+  preferred_date: string;
+  preferred_slot: string | null;
+  visit_type: 'walk_in' | 'appointment';
+  status: AppointmentStatus;
+  notes: string | null;
+  created_at: string;
+  donor_display_name: string;
+  donor_blood_group: string | null;
+  donor_city: string;
+}
+
+export interface EnrichedOrgDonation {
+  id: string;
+  donor_user_id: string;
+  pathway: DonationPathway;
+  organization_id: string | null;
+  camp_id: string | null;
+  blood_group: BloodGroup;
+  units: number;
+  donation_date: string;
+  facility_name: string;
+  verification_status: DonationVerificationStatus;
+  donor_display_name: string;
+  camp_event_name: string | null;
+  created_at: string;
+}
 
 export function OrgDonorsRecordsClient({
   org,
@@ -21,43 +51,77 @@ export function OrgDonorsRecordsClient({
   donations,
 }: {
   org: OrganizationRow;
-  appointments: AppointmentRow[];
-  donations: DonationRow[];
+  appointments: EnrichedOrgAppointment[];
+  donations: EnrichedOrgDonation[];
 }) {
   const router = useRouter();
   const isApproved = org.verification_status === 'approved';
   const [donorUserId, setDonorUserId] = useState('');
+  const [walkInBloodGroup, setWalkInBloodGroup] = useState('');
   const [donationDate, setDonationDate] = useState(new Date().toISOString().slice(0, 10));
   const [units, setUnits] = useState('1');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [busyApptId, setBusyApptId] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   async function updateAppointment(
     id: string,
     status: 'confirmed' | 'completed' | 'cancelled',
-    donorId?: string
+    donorId?: string,
+    donorBloodGroup?: string | null
   ) {
+    setBusyApptId(id);
     setMsg(null);
-    const supabase = createClient();
-    await supabase.from('organization_appointments').update({ status }).eq('id', id);
+    try {
+      const supabase = createClient();
 
-    if (status === 'completed' && donorId && isApproved) {
-      await fetch('/api/donations/confirm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'org_verify',
-          organization_id: org.id,
-          donor_user_id: donorId,
-          donation_date: new Date().toISOString().slice(0, 10),
-          units: 1,
-          notes: 'Facility appointment completed and verified',
-        }),
+      if (status === 'completed' && donorId && isApproved) {
+        const res = await fetch('/api/donations/confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'org_verify',
+            organization_id: org.id,
+            donor_user_id: donorId,
+            donation_date: new Date().toISOString().slice(0, 10),
+            units: 1,
+            blood_group: donorBloodGroup || null,
+            notes: 'Facility appointment completed and verified',
+          }),
+        });
+        const json = (await res.json()) as { error?: string };
+        if (!res.ok) {
+          setMsg({ text: json.error || 'Could not record verified donation.', ok: false });
+          return;
+        }
+      }
+
+      const { error: updErr } = await supabase
+        .from('organization_appointments')
+        .update({ status })
+        .eq('id', id);
+
+      if (updErr) {
+        setMsg({ text: updErr.message, ok: false });
+        return;
+      }
+
+      setMsg({
+        text:
+          status === 'completed'
+            ? 'Appointment completed and verified donation recorded for donor.'
+            : status === 'confirmed'
+            ? 'Visit slot confirmed.'
+            : 'Visit appointment cancelled.',
+        ok: true,
       });
-      setMsg('Appointment completed and verified donation recorded for donor.');
+      router.refresh();
+    } catch {
+      setMsg({ text: 'Unexpected error updating visit appointment.', ok: false });
+    } finally {
+      setBusyApptId(null);
     }
-    router.refresh();
   }
 
   async function handleManualRecord(e: React.FormEvent) {
@@ -75,18 +139,22 @@ export function OrgDonorsRecordsClient({
           donor_user_id: donorUserId.trim(),
           donation_date: donationDate,
           units: Number(units),
+          blood_group: walkInBloodGroup || null,
           notes,
         }),
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setMsg(json.error || 'Could not record donation.');
+        setMsg({ text: json.error || 'Could not record donation.', ok: false });
       } else {
-        setMsg('Facility-verified donation recorded.');
+        setMsg({ text: 'Facility-verified donation recorded.', ok: true });
         setDonorUserId('');
+        setWalkInBloodGroup('');
         setNotes('');
         router.refresh();
       }
+    } catch {
+      setMsg({ text: 'Network error recording donation.', ok: false });
     } finally {
       setSaving(false);
     }
@@ -104,8 +172,14 @@ export function OrgDonorsRecordsClient({
       </div>
 
       {msg && (
-        <div className="rounded-md border border-[#BBDAC7] bg-[#EAF4EE] p-3 text-sm text-[#1F6E4A]">
-          {msg}
+        <div
+          className={`rounded-md border p-3 text-sm ${
+            msg.ok
+              ? 'border-[#BBDAC7] bg-[#EAF4EE] text-[#1F6E4A]'
+              : 'border-[#EBBBC1] bg-[#FDECEE] text-[#A61B2B]'
+          }`}
+        >
+          {msg.text}
         </div>
       )}
 
@@ -120,49 +194,94 @@ export function OrgDonorsRecordsClient({
             <p className="text-sm text-[#59544E]">No scheduled voluntary visits yet.</p>
           ) : (
             <div className="space-y-3">
-              {appointments.map((appt) => (
-                <div
-                  key={appt.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#E3DDD4] bg-[#FAF8F5] p-3.5 text-xs"
-                >
-                  <div>
-                    <p className="font-semibold text-[#1F1D1A]">
-                      Donor ID: <span className="font-mono">{appt.donor_user_id}</span> ·{' '}
-                      <span className="capitalize">{appt.visit_type.replace('_', '-')}</span>
-                    </p>
-                    <p className="text-[#59544E]">
-                      Preferred date: {formatDate(appt.preferred_date)}{' '}
-                      {appt.preferred_slot ? `(${appt.preferred_slot})` : ''}
-                    </p>
-                    {appt.notes && <p className="mt-1 text-[#4A453F]">&ldquo;{appt.notes}&rdquo;</p>}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={appt.status === 'completed' ? 'success' : 'neutral'}>
-                      {appt.status}
-                    </Badge>
-                    {appt.status === 'pending' && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => updateAppointment(appt.id, 'confirmed')}
-                      >
-                        Confirm Slot
-                      </Button>
+              {appointments.map((appt) => {
+                const isBusy = busyApptId === appt.id;
+                return (
+                  <div
+                    key={appt.id}
+                    className="space-y-3 rounded-md border border-[#E3DDD4] bg-[#FAF8F5] p-3.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-[#1F1D1A]">
+                          {appt.donor_display_name}
+                          {appt.donor_blood_group ? ` (${appt.donor_blood_group})` : ''} ·{' '}
+                          {appt.donor_city} ·{' '}
+                          <span className="capitalize">{appt.visit_type.replace('_', '-')}</span>
+                        </p>
+                        <p className="text-[#59544E]">
+                          Preferred date: {formatDate(appt.preferred_date)}{' '}
+                          {appt.preferred_slot ? `(${appt.preferred_slot})` : ''}
+                        </p>
+                        {appt.notes && (
+                          <p className="mt-1 text-[#4A453F]">&ldquo;{appt.notes}&rdquo;</p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={appt.status === 'completed' ? 'success' : 'neutral'}>
+                          {appt.status}
+                        </Badge>
+                        {appt.status === 'pending' && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={isBusy}
+                            onClick={() => updateAppointment(appt.id, 'confirmed')}
+                          >
+                            Confirm Slot
+                          </Button>
+                        )}
+                        {isApproved && ['pending', 'confirmed'].includes(appt.status) && (
+                          <Button
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() =>
+                              updateAppointment(
+                                appt.id,
+                                'completed',
+                                appt.donor_user_id,
+                                appt.donor_blood_group
+                              )
+                            }
+                          >
+                            {isBusy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                            )}
+                            Complete &amp; Verify Donation
+                          </Button>
+                        )}
+                        {['pending', 'confirmed'].includes(appt.status) && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={isBusy}
+                            onClick={() => updateAppointment(appt.id, 'cancelled')}
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            Cancel
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isApproved && appt.status !== 'cancelled' && (
+                      <ContactRevealButton
+                        contextType="organization_appointment"
+                        contextId={appt.id}
+                        isAuthenticated={true}
+                        consentEnabled={true}
+                        whatsappContext={{
+                          kind: 'organization_donation',
+                          organizationName: org.name,
+                          city: org.city,
+                        }}
+                      />
                     )}
-                    {isApproved && ['pending', 'confirmed'].includes(appt.status) && (
-                      <Button
-                        size="sm"
-                        onClick={() =>
-                          updateAppointment(appt.id, 'completed', appt.donor_user_id)
-                        }
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Complete &amp; Verify Donation
-                      </Button>
-                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
@@ -189,6 +308,22 @@ export function OrgDonorsRecordsClient({
                 />
               </div>
               <div>
+                <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                  Verified Blood Group
+                </label>
+                <Select
+                  value={walkInBloodGroup}
+                  onChange={(e) => setWalkInBloodGroup(e.target.value)}
+                >
+                  <option value="">Use donor profile</option>
+                  {BLOOD_GROUPS.map((bg) => (
+                    <option key={bg} value={bg}>
+                      {bg}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
                 <label className="mb-1 block text-xs font-semibold text-[#59544E]">Date</label>
                 <Input
                   type="date"
@@ -207,17 +342,22 @@ export function OrgDonorsRecordsClient({
                   onChange={(e) => setUnits(e.target.value)}
                 />
               </div>
-              <div className="sm:col-span-3">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-[#59544E]">
+                  Verification Note
+                </label>
                 <Input
                   placeholder="Internal verification note (optional)"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                 />
               </div>
-              <Button type="submit" disabled={saving}>
-                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                Record Verified Donation
-              </Button>
+              <div className="flex items-end">
+                <Button type="submit" disabled={saving} className="w-full">
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Record Verified Donation
+                </Button>
+              </div>
             </form>
           </CardContent>
         </Card>
@@ -235,13 +375,16 @@ export function OrgDonorsRecordsClient({
           ) : (
             <ul className="divide-y divide-[#EFECE6] text-xs">
               {donations.map((d) => (
-                <li key={d.id} className="py-2.5 flex items-center justify-between gap-2">
+                <li key={d.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
                   <span>
                     <Badge variant="brand">{d.blood_group}</Badge>{' '}
-                    <span className="font-mono">{d.donor_user_id.slice(0, 8)}</span> ·{' '}
+                    <span className="font-semibold text-[#1F1D1A]">{d.donor_display_name}</span> ·{' '}
                     {formatDate(d.donation_date)} · {d.units} unit(s)
+                    {d.camp_event_name ? ` · ${d.camp_event_name}` : ''}
                   </span>
-                  <Badge variant="success">{d.verification_status}</Badge>
+                  <Badge variant="success">
+                    {DONATION_VERIFICATION_LABELS[d.verification_status]}
+                  </Badge>
                 </li>
               ))}
             </ul>

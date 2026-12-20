@@ -27,7 +27,7 @@ export function OrgAppointmentForm({
   const [preferredDate, setPreferredDate] = useState(() => futureIsoDate(1));
   const [preferredSlot, setPreferredSlot] = useState('Morning (9:30 AM - 12:30 PM)');
   const [visitType, setVisitType] = useState<'walk_in' | 'appointment'>(
-    appointmentRequired ? 'appointment' : 'walk_in'
+    appointmentRequired || !walkInAllowed ? 'appointment' : 'walk_in'
   );
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);

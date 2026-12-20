@@ -6,7 +6,7 @@ import { getUserAppreciation } from '@/services/donation.service';
 import { DONATION_VERIFICATION_LABELS } from '@/types/domain';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { formatDate } from '@/lib/utils/cn';
+import { formatDate, formatDateTime } from '@/lib/utils/cn';
 
 export default async function DashboardAppreciationPage() {
   const ctx = await requireUser('/dashboard/appreciation');
@@ -76,6 +76,11 @@ export default async function DashboardAppreciationPage() {
                     </Badge>
                   </div>
                   <p className="text-sm text-[#1F1D1A]">&ldquo;{item.thank_you_message}&rdquo;</p>
+                  {item.thank_you_sent_at && (
+                    <p className="text-[11px] text-[#78726B]">
+                      Sent on {formatDateTime(item.thank_you_sent_at)}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

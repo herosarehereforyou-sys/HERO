@@ -21,6 +21,9 @@ export type OrgDonationStatus =
   | 'appointment_required'
   | 'temporarily_not_accepting'
   | 'closed';
+export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
+export type CampRegistrationStatus = 'registered' | 'cancelled' | 'attended' | 'donation_recorded';
+export type DonationPathway = 'individual' | 'organization' | 'camp';
 export type DonationVerificationStatus =
   | 'recipient_reported'
   | 'donor_reported'
@@ -897,6 +900,7 @@ export interface Database {
           p_state?: string | null;
           p_district?: string | null;
           p_from_date?: string | null;
+          p_city?: string | null;
         };
         Returns: {
           id: string;
@@ -923,6 +927,202 @@ export interface Database {
           status: string;
         }[];
       };
+      get_public_camp: {
+        Args: { p_camp_id: string };
+        Returns: {
+          id: string;
+          organization_id: string;
+          organization_name: string;
+          organization_type: OrganizationType;
+          event_name: string;
+          event_date: string;
+          start_time: string;
+          end_time: string;
+          venue: string;
+          state: string;
+          district: string;
+          city: string;
+          address: string;
+          landmark: string | null;
+          postal_code: string | null;
+          description: string;
+          registration_requirements: string | null;
+          contact_info: string;
+          max_slots: number | null;
+          registered_count: number;
+          registration_deadline: string | null;
+          status: string;
+        }[];
+      };
+      list_public_org_requirements: {
+        Args: {
+          p_state?: string | null;
+          p_district?: string | null;
+          p_blood_group?: string | null;
+        };
+        Returns: {
+          id: string;
+          organization_id: string;
+          organization_name: string;
+          organization_type: OrganizationType;
+          blood_group: BloodGroup;
+          units_required: number;
+          units_fulfilled: number;
+          facility_name: string;
+          state: string;
+          district: string;
+          city: string;
+          required_date: string;
+          urgency: RequestUrgency;
+          contact_instructions: string;
+          status: BloodRequestStatus;
+          created_at: string;
+        }[];
+      };
+      get_my_org_appointments: {
+        Args: Record<string, never>;
+        Returns: {
+          id: string;
+          organization_id: string;
+          organization_name: string;
+          organization_type: OrganizationType;
+          organization_city: string;
+          organization_district: string;
+          preferred_date: string;
+          preferred_slot: string | null;
+          visit_type: 'walk_in' | 'appointment';
+          status: AppointmentStatus;
+          notes: string | null;
+          created_at: string;
+        }[];
+      };
+      get_my_camp_registrations: {
+        Args: Record<string, never>;
+        Returns: {
+          id: string;
+          camp_id: string;
+          status: CampRegistrationStatus;
+          notes: string | null;
+          registered_at: string;
+          event_name: string;
+          event_date: string;
+          start_time: string;
+          end_time: string;
+          venue: string;
+          district: string;
+          city: string;
+          address: string;
+          organization_name: string;
+          organization_type: OrganizationType;
+        }[];
+      };
+      get_my_donations_enriched: {
+        Args: Record<string, never>;
+        Returns: {
+          id: string;
+          donor_user_id: string;
+          pathway: DonationPathway;
+          request_id: string | null;
+          organization_id: string | null;
+          camp_id: string | null;
+          blood_group: BloodGroup;
+          units: number;
+          donation_date: string;
+          facility_name: string;
+          verification_status: DonationVerificationStatus;
+          thank_you_message: string | null;
+          thank_you_sent_at: string | null;
+          organization_name: string | null;
+          camp_event_name: string | null;
+          created_at: string;
+        }[];
+      };
+      get_requester_responses_enriched: {
+        Args: { p_request_id?: string | null };
+        Returns: {
+          response_id: string;
+          request_id: string;
+          donor_user_id: string;
+          status: ResponseStatus;
+          message: string | null;
+          share_contact_consent: boolean;
+          created_at: string;
+          donor_display_name: string;
+          donor_blood_group: BloodGroup | null;
+          donor_city: string;
+          donor_district: string;
+        }[];
+      };
+      get_org_appointments_enriched: {
+        Args: { p_organization_id: string };
+        Returns: {
+          id: string;
+          organization_id: string;
+          donor_user_id: string;
+          preferred_date: string;
+          preferred_slot: string | null;
+          visit_type: 'walk_in' | 'appointment';
+          status: AppointmentStatus;
+          notes: string | null;
+          created_at: string;
+          donor_display_name: string;
+          donor_blood_group: BloodGroup | null;
+          donor_city: string;
+        }[];
+      };
+      get_org_camp_registrations_enriched: {
+        Args: { p_organization_id: string };
+        Returns: {
+          id: string;
+          camp_id: string;
+          user_id: string;
+          status: CampRegistrationStatus;
+          notes: string | null;
+          registered_at: string;
+          event_name: string;
+          donor_display_name: string;
+          donor_blood_group: BloodGroup | null;
+          donor_city: string;
+        }[];
+      };
+      get_org_donations_enriched: {
+        Args: { p_organization_id: string };
+        Returns: {
+          id: string;
+          donor_user_id: string;
+          pathway: DonationPathway;
+          organization_id: string | null;
+          camp_id: string | null;
+          blood_group: BloodGroup;
+          units: number;
+          donation_date: string;
+          facility_name: string;
+          verification_status: DonationVerificationStatus;
+          donor_display_name: string;
+          camp_event_name: string | null;
+          created_at: string;
+        }[];
+      };
+      register_for_camp_atomic: {
+        Args: {
+          p_camp_id: string;
+          p_action?: string;
+          p_notes?: string | null;
+        };
+        Returns: string;
+      };
+      deactivate_own_account: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
+      consume_rate_limit: {
+        Args: {
+          p_key: string;
+          p_limit: number;
+          p_window_seconds: number;
+        };
+        Returns: boolean;
+      };
       reveal_authorized_contact: {
         Args: {
           p_context_type: string;
@@ -947,6 +1147,7 @@ export interface Database {
           p_thank_you_message?: string | null;
           p_notes?: string | null;
           p_resolved_status?: string | null;
+          p_blood_group?: string | null;
         };
         Returns: string;
       };

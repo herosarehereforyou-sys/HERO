@@ -11,7 +11,7 @@ export default async function IndividualDashboardLayout({
 }) {
   const ctx = await requireUser('/dashboard');
 
-  if (!ctx.profile || !ctx.profile.profile_completed) {
+  if (!ctx.profile || !ctx.profile.profile_completed || !ctx.profile.phone) {
     redirect('/complete-profile?next=/dashboard');
   }
 
@@ -19,6 +19,7 @@ export default async function IndividualDashboardLayout({
 
   const navItems: NavItem[] = [
     { href: '/dashboard', label: 'Overview' },
+    { href: '/dashboard/donate', label: 'Donate Blood Hub' },
     { href: '/donate/person', label: 'Donate to an Individual' },
     { href: '/donate/organizations', label: 'Donate to an Organization' },
     { href: '/donate/camps', label: 'Donate at a Camp' },

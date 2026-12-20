@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { sanitizeNextPath } from '@/lib/utils/cn';
 import { Button } from '@/components/ui/button';
 
 interface GoogleLoginButtonProps {
@@ -19,7 +20,7 @@ export function GoogleLoginButton({ googleEnabled, nextPath = '/dashboard' }: Go
     setLoading(true);
     setError(null);
     try {
-      const safeNext = nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard';
+      const safeNext = sanitizeNextPath(nextPath, '/dashboard');
       document.cookie = `hero_auth_next=${encodeURIComponent(safeNext)}; path=/; max-age=600; SameSite=Lax`;
 
       const supabase = createClient();

@@ -3,11 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 export async function getUserDonationHistory(userId: string) {
   const supabase = await createClient();
   const [{ data: donations }, { data: history }] = await Promise.all([
-    supabase
-      .from('donations')
-      .select('*, organizations(name, organization_type), donation_camps(event_name)')
-      .eq('donor_user_id', userId)
-      .order('donation_date', { ascending: false }),
+    supabase.rpc('get_my_donations_enriched'),
     supabase
       .from('donation_history')
       .select('*')

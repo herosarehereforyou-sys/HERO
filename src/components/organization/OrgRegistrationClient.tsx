@@ -107,6 +107,10 @@ export function OrgRegistrationClient({
       const supabase = createClient();
       const newPaths: string[] = [];
       for (const file of Array.from(files)) {
+        if (file.size > 5 * 1024 * 1024) {
+          setError(`${file.name} exceeds the 5 MB file size limit.`);
+          continue;
+        }
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
         const path = `${userId}/${Date.now()}-${safeName}`;
         const { error: upErr } = await supabase.storage
