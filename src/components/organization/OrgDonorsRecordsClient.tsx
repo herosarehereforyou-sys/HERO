@@ -125,13 +125,23 @@ export function OrgDonorsRecordsClient({
       }
 
       const supabase = createClient();
-      const { error: updErr } = await supabase
+      const { data: updatedAppt, error: updErr } = await supabase
         .from('organization_appointments')
         .update({ status })
-        .eq('id', id);
+        .eq('id', id)
+        .select('id')
+        .maybeSingle();
 
       if (updErr) {
         setMsg({ text: updErr.message, ok: false });
+        return;
+      }
+
+      if (!updatedAppt) {
+        setMsg({
+          text: 'Appointment update could not be applied (account may be suspended or record closed).',
+          ok: false,
+        });
         return;
       }
 

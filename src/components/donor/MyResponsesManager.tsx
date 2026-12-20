@@ -107,12 +107,19 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
     setMsg(null);
     try {
       const supabase = createClient();
-      const { error } = await supabase
+      const { data: updatedResp, error } = await supabase
         .from('request_responses')
         .update({ status: 'withdrawn' })
-        .eq('id', responseId);
+        .eq('id', responseId)
+        .select('id')
+        .maybeSingle();
       if (error) {
         setMsg({ text: error.message, ok: false });
+      } else if (!updatedResp) {
+        setMsg({
+          text: 'Could not withdraw offer. Your account may be suspended or the offer is already closed.',
+          ok: false,
+        });
       } else {
         setMsg({ text: 'Offer withdrawn.', ok: true });
         router.refresh();

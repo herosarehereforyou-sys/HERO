@@ -30,6 +30,19 @@ export async function PATCH(
       );
     }
 
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('account_status')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (!profile || profile.account_status !== 'active') {
+      return NextResponse.json(
+        { error: 'An active HERO account is required to update blood requests.' },
+        { status: 403 }
+      );
+    }
+
     const { data: existing } = await supabase
       .from('blood_requests')
       .select('id, requester_id, units_fulfilled, status')
@@ -62,7 +75,7 @@ export async function PATCH(
           ? 'partially_fulfilled'
           : 'active';
 
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from('blood_requests')
       .update({
         units_required: d.units_required,
@@ -79,10 +92,19 @@ export async function PATCH(
         status: nextStatus,
       })
       .eq('id', requestId)
-      .eq('requester_id', user.id);
+      .eq('requester_id', user.id)
+      .select('id')
+      .maybeSingle();
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
+    if (!updated) {
+      return NextResponse.json(
+        { error: 'Blood request update could not be applied.' },
+        { status: 403 }
+      );
     }
 
     return NextResponse.json({ ok: true, status: nextStatus });

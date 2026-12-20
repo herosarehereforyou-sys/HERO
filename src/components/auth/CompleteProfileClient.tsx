@@ -22,6 +22,7 @@ interface CompleteProfileClientProps {
   existingProfile: ProfileRow | null;
   locations: LocationOption[];
   nextPath: string;
+  isSuspended?: boolean;
 }
 
 export function CompleteProfileClient({
@@ -31,6 +32,7 @@ export function CompleteProfileClient({
   existingProfile,
   locations,
   nextPath,
+  isSuspended = false,
 }: CompleteProfileClientProps) {
   const router = useRouter();
   const [fullName, setFullName] = useState(
@@ -180,6 +182,12 @@ export function CompleteProfileClient({
           </p>
         </div>
 
+        {isSuspended && (
+          <div className="rounded-md border border-[#EBBBC1] bg-[#FDECEE] p-3 text-xs text-[#A61B2B]">
+            <strong>Account Suspended:</strong> Your HERO account is currently suspended and profile changes are disabled. Contact an administrator if you believe this is an error.
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -315,7 +323,7 @@ export function CompleteProfileClient({
 
           {error && <p className="text-xs text-[#A61B2B]">{error}</p>}
 
-          <Button type="submit" className="w-full" disabled={saving}>
+          <Button type="submit" className="w-full" disabled={saving || isSuspended}>
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             Save Profile &amp; Continue to Dashboard
           </Button>

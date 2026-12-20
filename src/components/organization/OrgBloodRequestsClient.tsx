@@ -95,12 +95,16 @@ export function OrgBloodRequestsClient({
     setSaving(true);
     try {
       const supabase = createClient();
-      const { error: updErr } = await supabase
+      const { data: updatedReq, error: updErr } = await supabase
         .from('organization_requests')
         .update({ status })
-        .eq('id', id);
+        .eq('id', id)
+        .select('id')
+        .maybeSingle();
       if (updErr) {
         setError(updErr.message);
+      } else if (!updatedReq) {
+        setError('Could not update requirement (account may be suspended or record missing).');
       } else {
         router.refresh();
       }
@@ -119,12 +123,16 @@ export function OrgBloodRequestsClient({
       const nextStatus =
         nextUnits >= req.units_required ? 'fulfilled' : 'partially_fulfilled';
       const supabase = createClient();
-      const { error: updErr } = await supabase
+      const { data: updatedReq, error: updErr } = await supabase
         .from('organization_requests')
         .update({ units_fulfilled: nextUnits, status: nextStatus })
-        .eq('id', req.id);
+        .eq('id', req.id)
+        .select('id')
+        .maybeSingle();
       if (updErr) {
         setError(updErr.message);
+      } else if (!updatedReq) {
+        setError('Could not update units fulfilled (account may be suspended or record missing).');
       } else {
         router.refresh();
       }

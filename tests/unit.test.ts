@@ -423,4 +423,6 @@ test('sanitizeHttpUrl & organization schemas block javascript/data XSS URLs and 
   // 2026-12-20T19:00:00Z is 2026-12-21 00:30 IST
   assert.ok(formatDate('2026-12-20T19:00:00.000Z').includes('21 Dec 2026'));
   assert.ok(formatDateTime('2026-12-20T19:00:00.000Z').includes('21 Dec 2026'));
+  assert.equal(futureIsoDate(0), todayIstDateString());
+  assert.match(futureIsoDateTime(1), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 });

@@ -43,6 +43,7 @@ export default async function CompleteProfilePage({
       existingProfile={ctx.profile}
       locations={locations}
       nextPath={nextPath}
+      isSuspended={ctx.profile?.account_status === 'suspended'}
     />
   );
 }

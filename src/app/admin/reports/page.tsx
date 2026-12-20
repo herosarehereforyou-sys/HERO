@@ -12,11 +12,11 @@ const VALID_STATUSES = ['open', 'under_review', 'resolved', 'dismissed'] as cons
 function getTargetHref(targetType: string, targetId: string): string | null {
   switch (targetType) {
     case 'donor':
-      return `/donors/${targetId}`;
+      return `/admin/donors`;
     case 'request':
       return `/blood-requests/${targetId}`;
     case 'organization':
-      return `/organizations/${targetId}`;
+      return `/admin/organizations`;
     case 'camp':
       return `/camps/${targetId}`;
     case 'user':

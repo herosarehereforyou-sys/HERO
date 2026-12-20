@@ -161,12 +161,19 @@ export function OrgCampsManagerClient({
     setActionMsg(null);
     try {
       const supabase = createClient();
-      const { error: updErr } = await supabase
+      const { data: updatedCamp, error: updErr } = await supabase
         .from('donation_camps')
         .update({ status })
-        .eq('id', campId);
+        .eq('id', campId)
+        .select('id')
+        .maybeSingle();
       if (updErr) {
         setActionMsg({ text: updErr.message, ok: false });
+      } else if (!updatedCamp) {
+        setActionMsg({
+          text: 'Could not update camp status. Your account may be suspended or unavailable.',
+          ok: false,
+        });
       } else {
         setActionMsg({ text: `Camp status updated to ${status}.`, ok: true });
         router.refresh();

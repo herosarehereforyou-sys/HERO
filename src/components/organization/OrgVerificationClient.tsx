@@ -46,12 +46,19 @@ export function OrgVerificationClient({
       }
       if (added.length > 0) {
         const nextPaths = [...org.verification_document_paths, ...added];
-        const { error: updErr } = await supabase
+        const { data: updatedOrg, error: updErr } = await supabase
           .from('organizations')
           .update({ verification_document_paths: nextPaths })
-          .eq('id', org.id);
+          .eq('id', org.id)
+          .select('id')
+          .maybeSingle();
         if (updErr) {
           setMsg({ text: `Could not link document(s): ${updErr.message}`, ok: false });
+        } else if (!updatedOrg) {
+          setMsg({
+            text: 'Could not link documents (account may be suspended).',
+            ok: false,
+          });
         } else {
           setMsg({ text: `${added.length} document(s) uploaded securely.`, ok: true });
           router.refresh();
@@ -71,12 +78,18 @@ export function OrgVerificationClient({
     try {
       const supabase = createClient();
       const nextPaths = org.verification_document_paths.filter((p) => p !== pathToRemove);
-      const { error: updErr } = await supabase
+      const { data: updatedOrg, error: updErr } = await supabase
         .from('organizations')
         .update({ verification_document_paths: nextPaths })
-        .eq('id', org.id);
+        .eq('id', org.id)
+        .select('id')
+        .maybeSingle();
       if (updErr) {
         setMsg({ text: `Could not remove document: ${updErr.message}`, ok: false });
+        return;
+      }
+      if (!updatedOrg) {
+        setMsg({ text: 'Could not remove document (account may be suspended).', ok: false });
         return;
       }
       await supabase.storage.from('verification-documents').remove([pathToRemove]);

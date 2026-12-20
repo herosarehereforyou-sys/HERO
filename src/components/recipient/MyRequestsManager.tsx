@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Heart, Loader2, Pencil, Plus } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Heart, Loader2, Pencil, Plus } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { DonationDisputeButton } from '@/components/donations/DonationDisputeButton';
 import { ReportButton } from '@/components/common/ReportButton';
@@ -177,9 +177,19 @@ export function MyRequestsManager({
     setActionMsg(null);
     try {
       const supabase = createClient();
-      const { error } = await supabase.from('blood_requests').update({ status }).eq('id', requestId);
+      const { data: updatedReq, error } = await supabase
+        .from('blood_requests')
+        .update({ status })
+        .eq('id', requestId)
+        .select('id')
+        .maybeSingle();
       if (error) {
         setActionMsg({ text: error.message, ok: false });
+      } else if (!updatedReq) {
+        setActionMsg({
+          text: 'Update could not be applied. Your account may be suspended or this request is unavailable.',
+          ok: false,
+        });
       } else {
         setActionMsg({ text: `Request marked as ${status}.`, ok: true });
         router.refresh();
@@ -196,12 +206,19 @@ export function MyRequestsManager({
     setActionMsg(null);
     try {
       const supabase = createClient();
-      const { error } = await supabase
+      const { data: updatedResp, error } = await supabase
         .from('request_responses')
         .update({ status: 'accepted' })
-        .eq('id', responseId);
+        .eq('id', responseId)
+        .select('id')
+        .maybeSingle();
       if (error) {
         setActionMsg({ text: error.message, ok: false });
+      } else if (!updatedResp) {
+        setActionMsg({
+          text: 'Could not accept offer. Your account may be suspended or the offer is unavailable.',
+          ok: false,
+        });
       } else {
         setActionMsg({
           text: 'Donor offer accepted. Coordinate directly via phone or WhatsApp.',
@@ -768,8 +785,18 @@ export function MyRequestsManager({
 
                               <div className="flex flex-wrap items-center gap-2">
                                 {existingDonation && (
-                                  <Badge variant="success">
-                                    <CheckCircle2 className="h-3 w-3" />
+                                  <Badge
+                                    variant={
+                                      existingDonation.verification_status === 'disputed'
+                                        ? 'danger'
+                                        : 'success'
+                                    }
+                                  >
+                                    {existingDonation.verification_status === 'disputed' ? (
+                                      <AlertTriangle className="h-3 w-3" />
+                                    ) : (
+                                      <CheckCircle2 className="h-3 w-3" />
+                                    )}
                                     {DONATION_VERIFICATION_LABELS[existingDonation.verification_status]}
                                   </Badge>
                                 )}

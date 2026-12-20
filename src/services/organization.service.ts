@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
+import { todayIstDateString } from '@/lib/validation/schemas';
 import type { BloodGroup } from '@/types/database';
 
 export interface PublicOrgFilters {
@@ -52,6 +53,7 @@ export async function getPublicOrganization(orgId: string) {
         .select('*')
         .eq('organization_id', orgId)
         .in('status', ['upcoming', 'ongoing'])
+        .gte('event_date', todayIstDateString())
         .order('event_date', { ascending: true }),
     ]);
 

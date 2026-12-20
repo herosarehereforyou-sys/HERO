@@ -16,12 +16,16 @@ export function DonorAppointmentCancelButton({ appointmentId }: { appointmentId:
     setError(null);
     try {
       const supabase = createClient();
-      const { error: updErr } = await supabase
+      const { data: updatedAppt, error: updErr } = await supabase
         .from('organization_appointments')
         .update({ status: 'cancelled' })
-        .eq('id', appointmentId);
+        .eq('id', appointmentId)
+        .select('id')
+        .maybeSingle();
       if (updErr) {
         setError(updErr.message);
+      } else if (!updatedAppt) {
+        setError('Could not cancel visit (account suspended or appointment closed).');
       } else {
         router.refresh();
       }

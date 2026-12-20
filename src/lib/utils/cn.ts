@@ -47,14 +47,42 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
+function getIstDateTimeParts(date: Date): {
+  year: string;
+  month: string;
+  day: string;
+  hour: string;
+  minute: string;
+} {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? '00';
+  const rawHour = get('hour');
+  return {
+    year: get('year'),
+    month: get('month'),
+    day: get('day'),
+    hour: rawHour === '24' ? '00' : rawHour,
+    minute: get('minute'),
+  };
+}
+
 export function futureIsoDate(daysAhead: number): string {
-  const d = new Date(Date.now() + daysAhead * 86400000);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const p = getIstDateTimeParts(new Date(Date.now() + daysAhead * 86400000));
+  return `${p.year}-${p.month}-${p.day}`;
 }
 
 export function futureIsoDateTime(hoursAhead: number): string {
-  const d = new Date(Date.now() + hoursAhead * 3600000);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const p = getIstDateTimeParts(new Date(Date.now() + hoursAhead * 3600000));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
 
 export function toLocalDateTimeInput(dateString: string | null | undefined): string {

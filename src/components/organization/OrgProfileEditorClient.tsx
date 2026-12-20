@@ -63,7 +63,7 @@ export function OrgProfileEditorClient({
     setSaving(true);
     try {
       const supabase = createClient();
-      const { error: updErr } = await supabase
+      const { data: updatedOrg, error: updErr } = await supabase
         .from('organizations')
         .update({
           name: parsed.data.name,
@@ -78,10 +78,14 @@ export function OrgProfileEditorClient({
           postal_code: parsed.data.postal_code || null,
           website: parsed.data.website || null,
         })
-        .eq('id', org.id);
+        .eq('id', org.id)
+        .select('id')
+        .maybeSingle();
 
       if (updErr) setError(updErr.message);
-      else {
+      else if (!updatedOrg) {
+        setError('Could not save organization profile (account may be suspended).');
+      } else {
         setSaved(true);
         router.refresh();
       }
