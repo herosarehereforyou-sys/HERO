@@ -7,9 +7,14 @@ import {
   bloodRequestSchema,
   bloodRequestUpdateSchema,
   organizationRegistrationSchema,
+  organizationProfileUpdateSchema,
+  voluntaryDonationSettingsSchema,
+  orgBloodRequirementSchema,
+  orgAppointmentSchema,
   donationConfirmationSchema,
   contactRevealSchema,
   donationCampSchema,
+  todayIstDateString,
 } from '../src/lib/validation/schemas.ts';
 import { getOptionalSupabasePublicConfig } from '../src/lib/supabase/env.ts';
 import { checkRateLimit } from '../src/lib/utils/rate-limit.ts';
@@ -17,8 +22,12 @@ import {
   buildContextualWhatsappUrl,
   formatIndiaPhoneForWhatsapp,
   formatIndiaTelHref,
+  futureIsoDate,
   futureIsoDateTime,
+  localDateTimeToIso,
+  sanitizeHttpUrl,
   sanitizeNextPath,
+  toLocalDateTimeInput,
 } from '../src/lib/utils/cn.ts';
 import { MEGHALAYA_LOCATIONS_FALLBACK } from '../src/types/domain.ts';
 
@@ -160,7 +169,7 @@ test('organizationRegistrationSchema & donationCampSchema validate inputs withou
 
   const campValid = donationCampSchema.safeParse({
     event_name: 'Winter Community Blood Drive',
-    event_date: '2026-12-28',
+    event_date: futureIsoDate(7),
     start_time: '09:30',
     end_time: '15:30',
     venue: 'State Central Library Hall',
@@ -305,7 +314,7 @@ test('security schemas validate bloodRequestUpdateSchema, camp time ordering, or
 
   const badCampTime = donationCampSchema.safeParse({
     event_name: 'Camp Time Ordering Check',
-    event_date: '2026-12-28',
+    event_date: futureIsoDate(7),
     start_time: '16:00',
     end_time: '10:00',
     venue: 'Hall',
@@ -332,4 +341,74 @@ test('security schemas validate bloodRequestUpdateSchema, camp time ordering, or
     channel: 'phone',
   });
   assert.equal(orgApptReveal.success, true);
+});
+
+test('sanitizeHttpUrl & organization schemas block javascript/data XSS URLs and validate dates', () => {
+  assert.equal(sanitizeHttpUrl('https://hospital.example.org/blood-bank'), 'https://hospital.example.org/blood-bank');
+  assert.equal(sanitizeHttpUrl('http://hospital.example.org'), 'http://hospital.example.org/');
+  assert.equal(sanitizeHttpUrl('javascript:alert(1)'), null);
+  assert.equal(sanitizeHttpUrl('data:text/html,<script>alert(1)</script>'), null);
+
+  const xssOrg = organizationProfileUpdateSchema.safeParse({
+    name: 'Test Facility',
+    official_email: 'org@example.org',
+    official_phone: '9876543210',
+    authorized_rep_name: 'Dr. R. Nongkynrih',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    address: 'Police Bazar, Shillong',
+    website: 'javascript:alert(document.domain)',
+  });
+  assert.equal(xssOrg.success, false);
+
+  const pastReq = orgBloodRequirementSchema.safeParse({
+    blood_group: 'O+',
+    units_required: 2,
+    facility_name: 'Civil Hospital',
+    state: 'Meghalaya',
+    district: 'East Khasi Hills',
+    city: 'Shillong',
+    required_date: '2020-01-01',
+    urgency: 'urgent',
+    contact_instructions: 'Contact blood bank desk',
+  });
+  assert.equal(pastReq.success, false);
+
+  const pastAppt = orgAppointmentSchema.safeParse({
+    organization_id: '550e8400-e29b-41d4-a716-446655440000',
+    preferred_date: '2020-01-01',
+    visit_type: 'appointment',
+  });
+  assert.equal(pastAppt.success, false);
+
+  const roundTripLocal = toLocalDateTimeInput(new Date(2026, 11, 25, 14, 30).toISOString());
+  assert.equal(roundTripLocal, '2026-12-25T14:30');
+
+  const roundTripIso = localDateTimeToIso('2026-12-25T14:30');
+  assert.equal(toLocalDateTimeInput(roundTripIso), '2026-12-25T14:30');
+  assert.ok(roundTripIso.endsWith('Z'));
+  assert.equal(localDateTimeToIso(''), '');
+
+  assert.match(todayIstDateString(), /^\d{4}-\d{2}-\d{2}$/);
+
+  const mismatchedVoluntary = voluntaryDonationSettingsSchema.safeParse({
+    accepting_voluntary_donors: true,
+    donation_status: 'closed',
+    walk_in_allowed: false,
+    appointment_required: false,
+    available_days: ['Mon', 'Tue'],
+    phone_public_authorized: true,
+  });
+  assert.equal(mismatchedVoluntary.success, false);
+
+  const matchedVoluntary = voluntaryDonationSettingsSchema.safeParse({
+    accepting_voluntary_donors: true,
+    donation_status: 'accepting_walk_in',
+    walk_in_allowed: true,
+    appointment_required: false,
+    available_days: ['Mon', 'Tue'],
+    phone_public_authorized: true,
+  });
+  assert.equal(matchedVoluntary.success, true);
 });

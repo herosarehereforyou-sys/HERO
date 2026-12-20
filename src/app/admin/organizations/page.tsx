@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { FileText } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { AdminActionButton } from '@/components/admin/AdminActionButton';
+import { AdminDecisionForm } from '@/components/admin/AdminDecisionForm';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -155,6 +156,9 @@ export default async function AdminOrganizationsPage({
                       Reg No: <strong>{org.registration_number}</strong> · License:{' '}
                       <strong>{org.license_number || 'N/A'}</strong>
                     </p>
+                    {org.verification_notes && (
+                      <p className="text-xs text-[#1F6E4A]">Note: {org.verification_notes}</p>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap gap-2">
@@ -192,6 +196,27 @@ export default async function AdminOrganizationsPage({
                       />
                     )}
                   </div>
+                </div>
+
+                <div className="border-t border-[#EFECE6] pt-2.5">
+                  <AdminDecisionForm
+                    endpoint="/api/admin/actions"
+                    basePayload={{
+                      action: 'verify_organization',
+                      organization_id: org.id,
+                    }}
+                    statusKey="status"
+                    statusOptions={[
+                      { value: 'approved', label: 'Approve' },
+                      { value: 'rejected', label: 'Reject' },
+                      { value: 'suspended', label: 'Suspend' },
+                      { value: 'pending', label: 'Keep Pending' },
+                    ]}
+                    notesKey="notes"
+                    notesPlaceholder="Verification review note for org..."
+                    submitLabel="Apply With Note"
+                    variant="secondary"
+                  />
                 </div>
 
                 {org.signedDocs.length > 0 && (

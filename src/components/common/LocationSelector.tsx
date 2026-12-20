@@ -19,7 +19,6 @@ interface LocationSelectorProps {
 
 export function LocationSelector({
   locations,
-  stateValue,
   districtValue,
   cityValue,
   onChange,
@@ -29,12 +28,15 @@ export function LocationSelector({
   required = false,
   idPrefix = 'loc',
 }: LocationSelectorProps) {
-  const fixedState = stateValue || 'Meghalaya';
+  const fixedState = 'Meghalaya';
 
   const districts = useMemo(() => {
     const filtered = locations.filter((l) => l.state === fixedState);
     return Array.from(new Set(filtered.map((l) => l.district))).sort();
   }, [locations, fixedState]);
+
+  const districtInactive =
+    Boolean(districtValue) && districts.length > 0 && !districts.includes(districtValue);
 
   const suggestedCities = useMemo(() => {
     const filtered = locations.filter(
@@ -83,13 +85,16 @@ export function LocationSelector({
           onChange={(e) => {
             const nextDistrict = e.target.value;
             onChange({
-              state: 'Meghalaya',
+              state: fixedState,
               district: nextDistrict,
               city: allowAllCities ? '' : cityValue,
             });
           }}
         >
-          {allowAllDistricts && <option value="">All Meghalaya Districts</option>}
+          {allowAllDistricts && <option value="">All {fixedState} Districts</option>}
+          {districtInactive && (
+            <option value={districtValue}>{districtValue} (inactive)</option>
+          )}
           {districts.map((d) => (
             <option key={d} value={d}>
               {d}
@@ -114,7 +119,7 @@ export function LocationSelector({
           placeholder={allowAllCities ? 'Any city or town' : 'Enter city or town'}
           onChange={(e) =>
             onChange({
-              state: 'Meghalaya',
+              state: fixedState,
               district: districtValue,
               city: e.target.value,
             })

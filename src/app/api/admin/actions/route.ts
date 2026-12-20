@@ -8,7 +8,7 @@ const adminActionSchema = z.discriminatedUnion('action', [
     action: z.literal('verify_organization'),
     organization_id: z.string().uuid(),
     status: z.enum(['approved', 'rejected', 'suspended', 'pending']),
-    notes: z.string().max(500).optional(),
+    notes: z.string().max(500).optional().nullable(),
   }),
   z.object({
     action: z.literal('toggle_user_status'),
@@ -29,7 +29,7 @@ const adminActionSchema = z.discriminatedUnion('action', [
     action: z.literal('resolve_report'),
     report_id: z.string().uuid(),
     status: z.enum(['open', 'under_review', 'resolved', 'dismissed']),
-    admin_notes: z.string().max(500).optional(),
+    admin_notes: z.string().max(500).optional().nullable(),
   }),
   z.object({
     action: z.literal('add_location'),

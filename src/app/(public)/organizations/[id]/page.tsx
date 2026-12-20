@@ -14,7 +14,7 @@ import {
   ORG_DONATION_STATUS_LABELS,
   URGENCY_LABELS,
 } from '@/types/domain';
-import { buildContextualWhatsappUrl, formatDate, formatIndiaTelHref } from '@/lib/utils/cn';
+import { buildContextualWhatsappUrl, formatDate, formatIndiaTelHref, sanitizeHttpUrl } from '@/lib/utils/cn';
 
 export default async function PublicOrganizationDetailPage({
   params,
@@ -135,19 +135,22 @@ export default async function PublicOrganizationDetailPage({
                   Phone display is restricted; use contact instructions below.
                 </p>
               )}
-              {organization.website && (
-                <p className="flex items-center gap-1.5">
-                  <Globe className="h-4 w-4 text-[#8B1E2B]" />
-                  <a
-                    href={organization.website}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-[#8B1E2B] underline break-all"
-                  >
-                    {organization.website}
-                  </a>
-                </p>
-              )}
+              {(() => {
+                const safeSite = sanitizeHttpUrl(organization.website);
+                return safeSite ? (
+                  <p className="flex items-center gap-1.5">
+                    <Globe className="h-4 w-4 text-[#8B1E2B]" />
+                    <a
+                      href={safeSite}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-[#8B1E2B] underline break-all"
+                    >
+                      {safeSite}
+                    </a>
+                  </p>
+                ) : null;
+              })()}
               {organization.contact_instructions && (
                 <p className="text-xs text-[#4A453F]">{organization.contact_instructions}</p>
               )}
@@ -183,7 +186,11 @@ export default async function PublicOrganizationDetailPage({
           />
 
           <div className="border-t border-[#EFECE6] pt-3">
-            <ReportButton targetType="organization" targetId={organization.id} />
+            <ReportButton
+              targetType="organization"
+              targetId={organization.id}
+              isAuthenticated={Boolean(ctx.user)}
+            />
           </div>
         </CardContent>
       </Card>

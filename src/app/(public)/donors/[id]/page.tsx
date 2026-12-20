@@ -116,7 +116,11 @@ export default async function PublicDonorProfilePage({
           </div>
 
           <div className="border-t border-[#EFECE6] pt-3">
-            <ReportButton targetType="donor" targetId={donor.donor_id} />
+            <ReportButton
+              targetType="donor"
+              targetId={donor.donor_id}
+              isAuthenticated={Boolean(ctx.user)}
+            />
           </div>
         </CardContent>
       </Card>

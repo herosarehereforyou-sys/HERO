@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { organizationProfileUpdateSchema } from '@/lib/validation/schemas';
 import type { OrganizationRow } from '@/lib/auth/session';
 import type { LocationOption } from '@/types/domain';
 import { LocationSelector } from '@/components/common/LocationSelector';
@@ -38,29 +39,44 @@ export function OrgProfileEditorClient({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (name.trim().length < 3 || officialPhone.trim().length < 10 || address.trim().length < 5) {
-      setError('Please enter a valid organization name, 10+ digit official phone, and full address.');
-      return;
-    }
-    setSaving(true);
     setSaved(false);
     setError(null);
+
+    const parsed = organizationProfileUpdateSchema.safeParse({
+      name,
+      official_email: officialEmail,
+      official_phone: officialPhone,
+      authorized_rep_name: repName,
+      state: loc.state,
+      district: loc.district,
+      city: loc.city,
+      address,
+      landmark,
+      postal_code: postalCode,
+      website,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Please check the organization profile fields.');
+      return;
+    }
+
+    setSaving(true);
     try {
       const supabase = createClient();
       const { error: updErr } = await supabase
         .from('organizations')
         .update({
-          name: name.trim(),
-          official_email: officialEmail.trim(),
-          official_phone: officialPhone.trim(),
-          authorized_rep_name: repName.trim(),
-          state: loc.state,
-          district: loc.district,
-          city: loc.city,
-          address: address.trim(),
-          landmark: landmark.trim() || null,
-          postal_code: postalCode.trim() || null,
-          website: website.trim() || null,
+          name: parsed.data.name,
+          official_email: parsed.data.official_email,
+          official_phone: parsed.data.official_phone,
+          authorized_rep_name: parsed.data.authorized_rep_name,
+          state: parsed.data.state,
+          district: parsed.data.district,
+          city: parsed.data.city,
+          address: parsed.data.address,
+          landmark: parsed.data.landmark || null,
+          postal_code: parsed.data.postal_code || null,
+          website: parsed.data.website || null,
         })
         .eq('id', org.id);
 

@@ -108,6 +108,10 @@ export function DonorProfileForm({
       };
 
       if (phone.trim()) {
+        if (phone.trim().length < 10) {
+          setError('Valid mobile number (minimum 10 digits) is required.');
+          return;
+        }
         const { error: phoneErr } = await supabase
           .from('profiles')
           .update({ phone: phone.trim() })

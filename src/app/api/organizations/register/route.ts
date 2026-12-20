@@ -39,6 +39,16 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const validDocPaths = d.verification_document_paths.every(
+      (p) => p.startsWith(`${user.id}/`) && !p.includes('..')
+    );
+    if (!validDocPaths) {
+      return NextResponse.json(
+        { error: 'Invalid verification document reference.' },
+        { status: 400 }
+      );
+    }
+
     const { data: existing } = await supabase
       .from('organizations')
       .select('id')
@@ -82,16 +92,23 @@ export async function POST(request: Request) {
     }
 
     // Create default donation_centers row & switch individual profile role to organization (never demote super_admin)
-    const ops: PromiseLike<unknown>[] = [
-      supabase.from('donation_centers').insert({
-        organization_id: org.id,
-        facility_address: d.address,
-      }),
-    ];
-    if (profile.role === 'individual') {
-      ops.push(supabase.from('profiles').update({ role: 'organization' }).eq('id', user.id));
+    const { error: centerErr } = await supabase.from('donation_centers').insert({
+      organization_id: org.id,
+      facility_address: d.address,
+    });
+    if (centerErr) {
+      return NextResponse.json({ error: centerErr.message }, { status: 500 });
     }
-    await Promise.all(ops);
+
+    if (profile.role === 'individual') {
+      const { error: roleErr } = await supabase
+        .from('profiles')
+        .update({ role: 'organization' })
+        .eq('id', user.id);
+      if (roleErr) {
+        return NextResponse.json({ error: roleErr.message }, { status: 500 });
+      }
+    }
 
     return NextResponse.json({ id: org.id }, { status: 201 });
   } catch {

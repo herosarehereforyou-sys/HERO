@@ -8,11 +8,12 @@ import type { OrganizationRow } from '@/lib/auth/session';
 import type { AppointmentStatus, BloodGroup, DonationPathway, DonationVerificationStatus } from '@/types/database';
 import { BLOOD_GROUPS, DONATION_VERIFICATION_LABELS } from '@/types/domain';
 import { ContactRevealButton } from '@/components/common/ContactRevealButton';
+import { ReportButton } from '@/components/common/ReportButton';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { formatDate } from '@/lib/utils/cn';
+import { formatDate, futureIsoDate } from '@/lib/utils/cn';
 
 export interface EnrichedOrgAppointment {
   id: string;
@@ -38,7 +39,7 @@ export interface EnrichedOrgDonation {
   blood_group: BloodGroup;
   units: number;
   donation_date: string;
-  facility_name: string;
+  facility_name: string | null;
   verification_status: DonationVerificationStatus;
   donor_display_name: string;
   camp_event_name: string | null;
@@ -58,7 +59,8 @@ export function OrgDonorsRecordsClient({
   const isApproved = org.verification_status === 'approved';
   const [donorUserId, setDonorUserId] = useState('');
   const [walkInBloodGroup, setWalkInBloodGroup] = useState('');
-  const [donationDate, setDonationDate] = useState(new Date().toISOString().slice(0, 10));
+  const [apptBloodGroups, setApptBloodGroups] = useState<Record<string, string>>({});
+  const [donationDate, setDonationDate] = useState(() => futureIsoDate(0));
   const [units, setUnits] = useState('1');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -74,9 +76,15 @@ export function OrgDonorsRecordsClient({
     setBusyApptId(id);
     setMsg(null);
     try {
-      const supabase = createClient();
-
       if (status === 'completed' && donorId && isApproved) {
+        const chosenBg = apptBloodGroups[id] || donorBloodGroup || null;
+        if (!chosenBg) {
+          setMsg({
+            text: 'Please select the donor verified blood group before completing this donation.',
+            ok: false,
+          });
+          return;
+        }
         const res = await fetch('/api/donations/confirm', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -84,9 +92,10 @@ export function OrgDonorsRecordsClient({
             action: 'org_verify',
             organization_id: org.id,
             donor_user_id: donorId,
-            donation_date: new Date().toISOString().slice(0, 10),
+            appointment_id: id,
+            donation_date: futureIsoDate(0),
             units: 1,
-            blood_group: donorBloodGroup || null,
+            blood_group: chosenBg,
             notes: 'Facility appointment completed and verified',
           }),
         });
@@ -95,8 +104,16 @@ export function OrgDonorsRecordsClient({
           setMsg({ text: json.error || 'Could not record verified donation.', ok: false });
           return;
         }
+
+        setMsg({
+          text: 'Appointment completed and verified donation recorded for donor.',
+          ok: true,
+        });
+        router.refresh();
+        return;
       }
 
+      const supabase = createClient();
       const { error: updErr } = await supabase
         .from('organization_appointments')
         .update({ status })
@@ -108,12 +125,7 @@ export function OrgDonorsRecordsClient({
       }
 
       setMsg({
-        text:
-          status === 'completed'
-            ? 'Appointment completed and verified donation recorded for donor.'
-            : status === 'confirmed'
-            ? 'Visit slot confirmed.'
-            : 'Visit appointment cancelled.',
+        text: status === 'confirmed' ? 'Visit slot confirmed.' : 'Visit appointment cancelled.',
         ok: true,
       });
       router.refresh();
@@ -232,25 +244,42 @@ export function OrgDonorsRecordsClient({
                           </Button>
                         )}
                         {isApproved && ['pending', 'confirmed'].includes(appt.status) && (
-                          <Button
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() =>
-                              updateAppointment(
-                                appt.id,
-                                'completed',
-                                appt.donor_user_id,
-                                appt.donor_blood_group
-                              )
-                            }
-                          >
-                            {isBusy ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                            )}
-                            Complete &amp; Verify Donation
-                          </Button>
+                          <>
+                            <Select
+                              aria-label="Verified blood group for appointment"
+                              className="h-8 w-28 text-xs"
+                              value={apptBloodGroups[appt.id] ?? appt.donor_blood_group ?? ''}
+                              onChange={(e) =>
+                                setApptBloodGroups((prev) => ({ ...prev, [appt.id]: e.target.value }))
+                              }
+                            >
+                              <option value="">Blood grp...</option>
+                              {BLOOD_GROUPS.map((bg) => (
+                                <option key={bg} value={bg}>
+                                  {bg}
+                                </option>
+                              ))}
+                            </Select>
+                            <Button
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() =>
+                                updateAppointment(
+                                  appt.id,
+                                  'completed',
+                                  appt.donor_user_id,
+                                  appt.donor_blood_group
+                                )
+                              }
+                            >
+                              {isBusy ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              )}
+                              Complete &amp; Verify Donation
+                            </Button>
+                          </>
                         )}
                         {['pending', 'confirmed'].includes(appt.status) && (
                           <Button
@@ -267,17 +296,20 @@ export function OrgDonorsRecordsClient({
                     </div>
 
                     {isApproved && appt.status !== 'cancelled' && (
-                      <ContactRevealButton
-                        contextType="organization_appointment"
-                        contextId={appt.id}
-                        isAuthenticated={true}
-                        consentEnabled={true}
-                        whatsappContext={{
-                          kind: 'organization_donation',
-                          organizationName: org.name,
-                          city: org.city,
-                        }}
-                      />
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <ContactRevealButton
+                          contextType="organization_appointment"
+                          contextId={appt.id}
+                          isAuthenticated={true}
+                          consentEnabled={true}
+                          whatsappContext={{
+                            kind: 'organization_donation',
+                            organizationName: org.name,
+                            city: org.city,
+                          }}
+                        />
+                        <ReportButton targetType="user" targetId={appt.donor_user_id} label="Report user" />
+                      </div>
                     )}
                   </div>
                 );

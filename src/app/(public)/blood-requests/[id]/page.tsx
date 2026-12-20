@@ -131,12 +131,19 @@ export default async function BloodRequestDetailPage({
             postalCode={request.postal_code}
           />
 
-          <ExpressInterestForm
-            requestId={request.id}
-            isAuthenticated={Boolean(ctx.user)}
-            alreadyResponded={alreadyResponded}
-            isOwnRequest={isOwnRequest}
-          />
+          {['active', 'partially_fulfilled'].includes(request.status) ? (
+            <ExpressInterestForm
+              requestId={request.id}
+              isAuthenticated={Boolean(ctx.user)}
+              alreadyResponded={alreadyResponded}
+              isOwnRequest={isOwnRequest}
+            />
+          ) : (
+            <div className="rounded-md border border-[#E3DDD4] bg-[#F3EFE8] p-4 text-sm text-[#59544E]">
+              This blood request is currently marked{' '}
+              <strong className="capitalize">{request.status.replace('_', ' ')}</strong> and is no longer accepting new donor offers.
+            </div>
+          )}
 
           {(alreadyResponded || isOwnRequest) && (
             <div className="border-t border-[#EFECE6] pt-4 space-y-2">
@@ -161,7 +168,11 @@ export default async function BloodRequestDetailPage({
           )}
 
           <div className="border-t border-[#EFECE6] pt-3">
-            <ReportButton targetType="request" targetId={request.id} />
+            <ReportButton
+              targetType="request"
+              targetId={request.id}
+              isAuthenticated={Boolean(ctx.user)}
+            />
           </div>
         </CardContent>
       </Card>

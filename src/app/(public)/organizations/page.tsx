@@ -30,7 +30,11 @@ export default async function OrganizationsDirectoryPage({
   const [{ locations }, { organizations }, requirements] = await Promise.all([
     getActiveLocations(),
     listPublicOrganizations(initialFilters),
-    listActiveOrgRequirements({ district: initialFilters.district || undefined }),
+    listActiveOrgRequirements({
+      state: initialFilters.state || undefined,
+      district: initialFilters.district || undefined,
+      city: initialFilters.city || undefined,
+    }),
   ]);
 
   return (

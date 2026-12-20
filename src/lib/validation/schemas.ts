@@ -12,6 +12,34 @@ const validDateTimeString = (msg: string) =>
     return !Number.isNaN(new Date(val).getTime());
   }, msg);
 
+/** Returns YYYY-MM-DD in India Standard Time so UTC server boundaries never drift a day early/late. */
+export function todayIstDateString(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
+const isIsoDateOnOrAfterTodayIst = (val: string) => {
+  const datePart = val.trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return false;
+  return datePart >= todayIstDateString();
+};
+
+const hhmmRegex = /^\d{2}:\d{2}(:\d{2})?$/;
+
+const safeHttpUrl = z
+  .string()
+  .trim()
+  .refine((val) => {
+    if (!val) return true;
+    try {
+      const u = new URL(val);
+      return u.protocol === 'http:' || u.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, 'Enter a valid URL starting with https:// or http://')
+  .optional()
+  .or(z.literal(''));
+
 export const registerIndividualSchema = z.object({
   full_name: z.string().trim().min(2, 'Full name must be at least 2 characters').max(120),
   display_name: z.string().trim().min(2, 'Display name must be at least 2 characters').max(80),
@@ -156,56 +184,91 @@ export const organizationRegistrationSchema = z.object({
   address: z.string().trim().min(5).max(300),
   landmark: z.string().trim().max(160).optional().or(z.literal('')),
   postal_code: z.string().trim().max(12).optional().or(z.literal('')),
-  website: z.string().trim().url('Enter a valid URL starting with https://').optional().or(z.literal('')),
+  website: safeHttpUrl,
   registration_number: z.string().trim().min(2).max(100),
   license_number: z.string().trim().max(100).optional().or(z.literal('')),
   verification_document_paths: z.array(z.string().min(1)).default([]),
 });
 
-export const voluntaryDonationSettingsSchema = z.object({
-  accepting_voluntary_donors: z.boolean(),
-  donation_status: z.enum([
-    'accepting_walk_in',
-    'appointment_required',
-    'temporarily_not_accepting',
-    'closed',
-  ]),
-  walk_in_allowed: z.boolean(),
-  appointment_required: z.boolean(),
-  available_days: z.array(z.string()),
-  opening_hours: z.string().trim().max(150).optional().or(z.literal('')),
-  contact_instructions: z.string().trim().max(500).optional().or(z.literal('')),
-  facility_address: z.string().trim().max(300).optional().or(z.literal('')),
-  donation_instructions: z.string().trim().max(1000).optional().or(z.literal('')),
-  phone_public_authorized: z.boolean(),
-});
-
-export const orgBloodRequirementSchema = z.object({
-  blood_group: bloodGroupEnum,
-  units_required: z.coerce.number().int().min(1).max(100),
-  facility_name: z.string().trim().min(2).max(150),
+export const organizationProfileUpdateSchema = z.object({
+  name: z.string().trim().min(3, 'Organization name must be at least 3 characters').max(160),
+  official_email: z.string().trim().email('Valid official email is required'),
+  official_phone: z.string().trim().min(10, 'Valid 10+ digit official phone is required').max(20),
+  authorized_rep_name: z.string().trim().min(2, 'Authorized representative name is required').max(120),
   state: meghalayaState,
   district: z.string().trim().min(2).max(80),
-  city: z.string().trim().min(2).max(80),
-  required_date: z.string().min(4),
-  urgency: z.enum(['critical', 'urgent', 'standard']),
-  contact_instructions: z.string().trim().min(5).max(500),
+  city: z.string().trim().min(2, 'City or town is required').max(80),
+  address: z.string().trim().min(5, 'Full facility address is required').max(300),
+  landmark: z.string().trim().max(160).optional().or(z.literal('')),
+  postal_code: z.string().trim().max(12).optional().or(z.literal('')),
+  website: safeHttpUrl,
 });
 
-export const orgAppointmentSchema = z.object({
-  organization_id: z.string().uuid(),
-  preferred_date: z.string().min(4),
-  preferred_slot: z.string().trim().max(60).optional().or(z.literal('')),
-  visit_type: z.enum(['walk_in', 'appointment']),
-  notes: z.string().trim().max(500).optional().or(z.literal('')),
-});
+export const voluntaryDonationSettingsSchema = z
+  .object({
+    accepting_voluntary_donors: z.boolean(),
+    donation_status: z.enum([
+      'accepting_walk_in',
+      'appointment_required',
+      'temporarily_not_accepting',
+      'closed',
+    ]),
+    walk_in_allowed: z.boolean(),
+    appointment_required: z.boolean(),
+    available_days: z.array(z.string()),
+    opening_hours: z.string().trim().max(150).optional().or(z.literal('')),
+    contact_instructions: z.string().trim().max(500).optional().or(z.literal('')),
+    facility_address: z.string().trim().max(300).optional().or(z.literal('')),
+    donation_instructions: z.string().trim().max(1000).optional().or(z.literal('')),
+    phone_public_authorized: z.boolean(),
+  })
+  .refine(
+    (d) =>
+      d.accepting_voluntary_donors
+        ? d.donation_status === 'accepting_walk_in' || d.donation_status === 'appointment_required'
+        : d.donation_status === 'temporarily_not_accepting' || d.donation_status === 'closed',
+    {
+      message: 'Donation status must match whether voluntary donors are currently accepted.',
+      path: ['donation_status'],
+    }
+  );
+
+export const orgBloodRequirementSchema = z
+  .object({
+    blood_group: bloodGroupEnum,
+    units_required: z.coerce.number().int().min(1).max(100),
+    facility_name: z.string().trim().min(2).max(150),
+    state: meghalayaState,
+    district: z.string().trim().min(2).max(80),
+    city: z.string().trim().min(2).max(80),
+    required_date: validDateTimeString('Enter a valid required date'),
+    urgency: z.enum(['critical', 'urgent', 'standard']),
+    contact_instructions: z.string().trim().min(5).max(500),
+  })
+  .refine((d) => isIsoDateOnOrAfterTodayIst(d.required_date), {
+    message: 'Required date cannot be in the past',
+    path: ['required_date'],
+  });
+
+export const orgAppointmentSchema = z
+  .object({
+    organization_id: z.string().uuid(),
+    preferred_date: validDateTimeString('Enter a valid preferred visit date'),
+    preferred_slot: z.string().trim().max(60).optional().or(z.literal('')),
+    visit_type: z.enum(['walk_in', 'appointment']),
+    notes: z.string().trim().max(500).optional().or(z.literal('')),
+  })
+  .refine((d) => isIsoDateOnOrAfterTodayIst(d.preferred_date), {
+    message: 'Preferred visit date cannot be in the past',
+    path: ['preferred_date'],
+  });
 
 export const donationCampSchema = z
   .object({
     event_name: z.string().trim().min(3).max(160),
     event_date: validDateTimeString('Enter a valid camp event date'),
-    start_time: z.string().min(4),
-    end_time: z.string().min(4),
+    start_time: z.string().regex(hhmmRegex, 'Enter a valid start time (HH:MM)'),
+    end_time: z.string().regex(hhmmRegex, 'Enter a valid end time (HH:MM)'),
     venue: z.string().trim().min(3).max(160),
     state: meghalayaState,
     district: z.string().trim().min(2).max(80),
@@ -226,10 +289,27 @@ export const donationCampSchema = z
       .or(z.literal(''))
       .refine((val) => !val || !Number.isNaN(new Date(val).getTime()), 'Enter a valid registration deadline'),
   })
-  .refine((d) => d.end_time > d.start_time, {
+  .refine((d) => isIsoDateOnOrAfterTodayIst(d.event_date), {
+    message: 'Camp event date cannot be in the past',
+    path: ['event_date'],
+  })
+  .refine((d) => d.end_time.slice(0, 5) > d.start_time.slice(0, 5), {
     message: 'Camp ending time must be after starting time',
     path: ['end_time'],
-  });
+  })
+  .refine(
+    (d) => {
+      if (!d.registration_deadline) return true;
+      return (
+        new Date(d.registration_deadline).getTime() <=
+        new Date(`${d.event_date.slice(0, 10)}T23:59:59+05:30`).getTime()
+      );
+    },
+    {
+      message: 'Registration deadline cannot be after the camp event date',
+      path: ['registration_deadline'],
+    }
+  );
 
 export const donationConfirmationSchema = z.object({
   action: z.enum(['recipient_confirm', 'donor_confirm', 'org_verify', 'dispute', 'admin_resolve']),
@@ -238,8 +318,12 @@ export const donationConfirmationSchema = z.object({
   donor_user_id: z.string().uuid().optional().nullable(),
   organization_id: z.string().uuid().optional().nullable(),
   camp_id: z.string().uuid().optional().nullable(),
+  appointment_id: z.string().uuid().optional().nullable(),
   units: z.coerce.number().int().min(1).max(5).default(1),
-  donation_date: z.string().optional(),
+  donation_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid donation date format (YYYY-MM-DD)')
+    .optional(),
   thank_you_message: z.string().trim().max(600).optional().nullable(),
   notes: z.string().trim().max(600).optional().nullable(),
   resolved_status: z

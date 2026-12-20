@@ -55,19 +55,6 @@ export default async function DashboardOverviewPage() {
       </div>
 
       {/* Key Status Metrics */}
-      {!ctx.profile?.phone && (
-        <div className="rounded-md border border-[#EBD2AC] bg-[#FDF4E6] p-4 text-sm text-[#9A5B13] flex flex-wrap items-center justify-between gap-2">
-          <span>
-            Add your phone number in your profile so recipients or donors can coordinate with you via WhatsApp or call when you give consent.
-          </span>
-          <Link
-            href="/dashboard/profile"
-            className="font-semibold underline text-[#1F1D1A]"
-          >
-            Add Phone Number →
-          </Link>
-        </div>
-      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="p-4 space-y-1">
@@ -134,10 +121,12 @@ export default async function DashboardOverviewPage() {
               Registered Camps &amp; Offers
             </p>
             <p className="font-editorial text-2xl font-bold text-[#1F1D1A]">
-              {campRegs.filter((c) => c.status !== 'cancelled').length + myResponses.length}
+              {campRegs.filter((c) => c.status !== 'cancelled').length +
+                myResponses.filter((r) => r.status !== 'withdrawn').length}
             </p>
             <p className="text-xs text-[#59544E]">
-              {campRegs.filter((c) => c.status !== 'cancelled').length} camps · {myResponses.length} responses
+              {campRegs.filter((c) => c.status !== 'cancelled').length} camps ·{' '}
+              {myResponses.filter((r) => r.status !== 'withdrawn').length} responses
             </p>
           </CardContent>
         </Card>
@@ -166,7 +155,7 @@ export default async function DashboardOverviewPage() {
                       </p>
                       <p className="text-xs text-[#59544E]">
                         {req.units_fulfilled}/{req.units_required} units fulfilled ·{' '}
-                        {req.responses.length} donor(s) interested
+                        {req.responses.filter((r) => r.status !== 'withdrawn').length} donor(s) interested
                       </p>
                     </div>
                     <Badge variant="neutral">{req.status.replace('_', ' ')}</Badge>

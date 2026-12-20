@@ -36,6 +36,7 @@ export async function POST(request: Request) {
       p_notes: d.notes ?? null,
       p_resolved_status: d.resolved_status ?? null,
       p_blood_group: d.blood_group ?? null,
+      p_appointment_id: d.appointment_id ?? null,
     });
 
     if (error) {

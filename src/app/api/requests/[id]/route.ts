@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { bloodRequestUpdateSchema } from '@/lib/validation/schemas';
 
@@ -8,6 +9,9 @@ export async function PATCH(
 ) {
   try {
     const { id: requestId } = await context.params;
+    if (!z.string().uuid().safeParse(requestId).success) {
+      return NextResponse.json({ error: 'Invalid blood request ID' }, { status: 400 });
+    }
     const supabase = await createClient();
     const {
       data: { user },

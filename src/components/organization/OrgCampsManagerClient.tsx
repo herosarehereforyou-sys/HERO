@@ -7,13 +7,13 @@ import { CheckCircle2, Loader2, Plus } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { OrganizationRow } from '@/lib/auth/session';
 import type { Database } from '@/types/database';
-import type { LocationOption } from '@/types/domain';
+import { BLOOD_GROUPS, type LocationOption } from '@/types/domain';
 import { LocationSelector } from '@/components/common/LocationSelector';
 import { Button } from '@/components/ui/button';
-import { Input, Textarea } from '@/components/ui/input';
+import { Input, Select, Textarea } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { formatDate, futureIsoDate } from '@/lib/utils/cn';
+import { formatDate, futureIsoDate, localDateTimeToIso } from '@/lib/utils/cn';
 
 type CampRow = Database['public']['Tables']['donation_camps']['Row'] & {
   registrations: {
@@ -58,8 +58,9 @@ export function OrgCampsManagerClient({
   const [deadline, setDeadline] = useState('');
   const [saving, setSaving] = useState(false);
   const [busyRegKey, setBusyRegKey] = useState<string | null>(null);
+  const [regBloodGroups, setRegBloodGroups] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   async function handleCreateCamp(e: React.FormEvent) {
     e.preventDefault();
@@ -85,7 +86,7 @@ export function OrgCampsManagerClient({
           registration_requirements: requirements,
           contact_info: contactInfo,
           max_slots: maxSlots ? Number(maxSlots) : null,
-          registration_deadline: deadline,
+          registration_deadline: deadline ? localDateTimeToIso(deadline) : '',
         }),
       });
       const json = (await res.json()) as { error?: string };
@@ -108,8 +109,22 @@ export function OrgCampsManagerClient({
     }
   }
 
-  async function markCampDonation(campId: string, donorUserId: string, campDate: string) {
+  async function markCampDonation(
+    campId: string,
+    donorUserId: string,
+    campDate: string,
+    regId: string,
+    profileBloodGroup?: string | null
+  ) {
     const key = `${campId}:${donorUserId}`;
+    const chosenBg = regBloodGroups[regId] || profileBloodGroup || null;
+    if (!chosenBg) {
+      setActionMsg({
+        text: 'Please select the donor verified blood group before recording this camp donation.',
+        ok: false,
+      });
+      return;
+    }
     setBusyRegKey(key);
     setActionMsg(null);
     try {
@@ -123,18 +138,19 @@ export function OrgCampsManagerClient({
           donor_user_id: donorUserId,
           donation_date: campDate,
           units: 1,
+          blood_group: chosenBg,
           notes: 'Verified at blood donation camp',
         }),
       });
       const json = (await res.json()) as { error?: string };
       if (res.ok) {
-        setActionMsg('Completed camp donation recorded & verified for donor.');
+        setActionMsg({ text: 'Completed camp donation recorded & verified for donor.', ok: true });
         router.refresh();
       } else {
-        setActionMsg(json.error || 'Could not record camp donation.');
+        setActionMsg({ text: json.error || 'Could not record camp donation.', ok: false });
       }
     } catch {
-      setActionMsg('Network error recording camp donation.');
+      setActionMsg({ text: 'Network error recording camp donation.', ok: false });
     } finally {
       setBusyRegKey(null);
     }
@@ -150,12 +166,13 @@ export function OrgCampsManagerClient({
         .update({ status })
         .eq('id', campId);
       if (updErr) {
-        setActionMsg(updErr.message);
+        setActionMsg({ text: updErr.message, ok: false });
       } else {
+        setActionMsg({ text: `Camp status updated to ${status}.`, ok: true });
         router.refresh();
       }
     } catch {
-      setActionMsg('Failed to update camp status.');
+      setActionMsg({ text: 'Failed to update camp status.', ok: false });
     } finally {
       setBusyRegKey(null);
     }
@@ -179,8 +196,14 @@ export function OrgCampsManagerClient({
       </div>
 
       {actionMsg && (
-        <div className="rounded-md border border-[#BBDAC7] bg-[#EAF4EE] p-3 text-sm text-[#1F6E4A]">
-          {actionMsg}
+        <div
+          className={`rounded-md border p-3 text-sm ${
+            actionMsg.ok
+              ? 'border-[#BBDAC7] bg-[#EAF4EE] text-[#1F6E4A]'
+              : 'border-[#E6C5BF] bg-[#FBEAE7] text-[#9E2A2B]'
+          }`}
+        >
+          {actionMsg.text}
         </div>
       )}
 
@@ -410,20 +433,45 @@ export function OrgCampsManagerClient({
                             <strong>{reg.status.replace('_', ' ')}</strong>
                             {reg.notes ? ` · "${reg.notes}"` : ''}
                           </span>
-                          {reg.status === 'registered' && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={rowBusy}
-                              onClick={() => markCampDonation(camp.id, reg.user_id, camp.event_date)}
-                            >
-                              {rowBusy ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                              )}
-                              Record Verified Donation
-                            </Button>
+                          {camp.status !== 'cancelled' && reg.status === 'registered' && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Select
+                                aria-label="Verified blood group"
+                                className="h-8 w-28 text-xs"
+                                value={regBloodGroups[reg.id] ?? reg.donor_blood_group ?? ''}
+                                onChange={(e) =>
+                                  setRegBloodGroups((prev) => ({ ...prev, [reg.id]: e.target.value }))
+                                }
+                              >
+                                <option value="">Blood grp...</option>
+                                {BLOOD_GROUPS.map((bg) => (
+                                  <option key={bg} value={bg}>
+                                    {bg}
+                                  </option>
+                                ))}
+                              </Select>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={rowBusy}
+                                onClick={() =>
+                                  markCampDonation(
+                                    camp.id,
+                                    reg.user_id,
+                                    camp.event_date,
+                                    reg.id,
+                                    reg.donor_blood_group
+                                  )
+                                }
+                              >
+                                {rowBusy ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                )}
+                                Record Verified Donation
+                              </Button>
+                            </div>
                           )}
                         </div>
                       );

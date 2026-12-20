@@ -3,9 +3,23 @@ import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { sanitizeNextPath } from '@/lib/utils/cn';
 
+function isRecoverySession(accessToken: string | undefined): boolean {
+  if (!accessToken) return false;
+  try {
+    const [, payloadB64] = accessToken.split('.');
+    if (!payloadB64) return false;
+    const payloadJson = Buffer.from(payloadB64, 'base64url').toString('utf8');
+    const payload = JSON.parse(payloadJson) as { amr?: Array<{ method?: string }> };
+    return Array.isArray(payload.amr) && payload.amr.some((a) => a.method === 'recovery');
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
+  const typeParam = searchParams.get('type');
   const cookieStore = await cookies();
   const cookieNext = cookieStore.get('hero_auth_next')?.value;
   const rawNext = searchParams.get('next') ?? cookieNext ?? '/dashboard';
@@ -13,8 +27,17 @@ export async function GET(request: Request) {
 
   if (code) {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data: sessionData, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      const recoveryDetected =
+        typeParam === 'recovery' || isRecoverySession(sessionData?.session?.access_token);
+
+      if (recoveryDetected) {
+        const response = NextResponse.redirect(`${origin}/reset-password`);
+        response.cookies.delete('hero_auth_next');
+        return response;
+      }
+
       const {
         data: { user },
       } = await supabase.auth.getUser();

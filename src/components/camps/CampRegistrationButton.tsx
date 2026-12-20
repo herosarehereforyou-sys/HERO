@@ -11,12 +11,16 @@ interface CampRegistrationButtonProps {
   campId: string;
   isAuthenticated: boolean;
   initialStatus: string | null;
+  campOpen?: boolean;
+  closedReason?: string;
 }
 
 export function CampRegistrationButton({
   campId,
   isAuthenticated,
   initialStatus,
+  campOpen = true,
+  closedReason,
 }: CampRegistrationButtonProps) {
   const router = useRouter();
   const [status, setStatus] = useState<string | null>(initialStatus);
@@ -90,6 +94,14 @@ export function CampRegistrationButton({
           )}
         </div>
         {error && <p className="text-xs text-[#A61B2B]">{error}</p>}
+      </div>
+    );
+  }
+
+  if (!campOpen) {
+    return (
+      <div className="rounded-md border border-[#E3DDD4] bg-[#F3EFE8] p-4 text-sm text-[#59544E]">
+        {closedReason ?? 'This camp is currently closed for new registrations.'}
       </div>
     );
   }

@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client';
 import { DONATION_VERIFICATION_LABELS } from '@/types/domain';
 import type { DonationVerificationStatus } from '@/types/database';
 import { ContactRevealButton } from '@/components/common/ContactRevealButton';
+import { ReportButton } from '@/components/common/ReportButton';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
@@ -43,7 +44,7 @@ interface DonorResponseItem {
 export function MyResponsesManager({ responses }: { responses: DonorResponseItem[] }) {
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   async function handleDonorConfirm(requestId: string) {
     setBusyId(requestId);
@@ -59,13 +60,16 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setMsg(json.error || 'Could not report donation.');
+        setMsg({ text: json.error || 'Could not report donation.', ok: false });
       } else {
-        setMsg('Recorded your donation report. Waiting for recipient confirmation if not yet confirmed.');
+        setMsg({
+          text: 'Recorded your donation report. Waiting for recipient confirmation if not yet confirmed.',
+          ok: true,
+        });
         router.refresh();
       }
     } catch {
-      setMsg('Network error reporting donation.');
+      setMsg({ text: 'Network error reporting donation.', ok: false });
     } finally {
       setBusyId(null);
     }
@@ -86,13 +90,13 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setMsg(json.error || 'Could not dispute donation record.');
+        setMsg({ text: json.error || 'Could not dispute donation record.', ok: false });
       } else {
-        setMsg('Donation flagged for administrator review.');
+        setMsg({ text: 'Donation flagged for administrator review.', ok: true });
         router.refresh();
       }
     } catch {
-      setMsg('Network error flagging donation.');
+      setMsg({ text: 'Network error flagging donation.', ok: false });
     } finally {
       setBusyId(null);
     }
@@ -108,13 +112,13 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
         .update({ status: 'withdrawn' })
         .eq('id', responseId);
       if (error) {
-        setMsg(error.message);
+        setMsg({ text: error.message, ok: false });
       } else {
-        setMsg('Offer withdrawn.');
+        setMsg({ text: 'Offer withdrawn.', ok: true });
         router.refresh();
       }
     } catch {
-      setMsg('Could not withdraw offer.');
+      setMsg({ text: 'Could not withdraw offer.', ok: false });
     } finally {
       setBusyId(null);
     }
@@ -132,8 +136,14 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
       </div>
 
       {msg && (
-        <div className="rounded-md border border-[#BBDAC7] bg-[#EAF4EE] p-3 text-sm text-[#1F6E4A]">
-          {msg}
+        <div
+          className={`rounded-md border p-3 text-sm ${
+            msg.ok
+              ? 'border-[#BBDAC7] bg-[#EAF4EE] text-[#1F6E4A]'
+              : 'border-[#EBBBC1] bg-[#FDECEE] text-[#A61B2B]'
+          }`}
+        >
+          {msg.text}
         </div>
       )}
 
@@ -150,7 +160,14 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
         <div className="space-y-4">
           {responses.map((resp) => {
             const req = resp.request;
+            const requestOpenForConfirm = Boolean(
+              req &&
+                (['active', 'partially_fulfilled'].includes(req.status) ||
+                  (req.status === 'fulfilled' &&
+                    resp.donation?.verification_status === 'recipient_reported'))
+            );
             const canDonorConfirm =
+              requestOpenForConfirm &&
               resp.status !== 'withdrawn' &&
               (!resp.donation ||
                 resp.donation.verification_status === 'recipient_reported');
@@ -214,18 +231,21 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
                           Withdraw Offer
                         </Button>
                       )}
-                      {resp.donation && resp.donation.verification_status !== 'disputed' && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={busyId === resp.donation.id}
-                          onClick={() => handleDispute(resp.donation!.id)}
-                        >
-                          <AlertTriangle className="h-3.5 w-3.5" />
-                          Dispute
-                        </Button>
-                      )}
+                      {resp.donation &&
+                        ['recipient_reported', 'donor_reported', 'both_confirmed'].includes(
+                          resp.donation.verification_status
+                        ) && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={busyId === resp.donation.id}
+                            onClick={() => handleDispute(resp.donation!.id)}
+                          >
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            Dispute
+                          </Button>
+                        )}
                     </div>
                   </div>
 
@@ -237,19 +257,22 @@ export function MyResponsesManager({ responses }: { responses: DonorResponseItem
                   )}
 
                   {req && resp.status !== 'withdrawn' && (
-                    <ContactRevealButton
-                      contextType="blood_request"
-                      contextId={req.id}
-                      isAuthenticated={true}
-                      consentEnabled={true}
-                      whatsappContext={{
-                        kind: 'blood_request_to_coordinator',
-                        bloodGroup: req.blood_group,
-                        hospitalName: req.hospital_name,
-                        city: req.city,
-                        district: req.district,
-                      }}
-                    />
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <ContactRevealButton
+                        contextType="blood_request"
+                        contextId={req.id}
+                        isAuthenticated={true}
+                        consentEnabled={true}
+                        whatsappContext={{
+                          kind: 'blood_request_to_coordinator',
+                          bloodGroup: req.blood_group,
+                          hospitalName: req.hospital_name,
+                          city: req.city,
+                          district: req.district,
+                        }}
+                      />
+                      <ReportButton targetType="request" targetId={req.id} label="Report request" />
+                    </div>
                   )}
                 </CardContent>
               </Card>

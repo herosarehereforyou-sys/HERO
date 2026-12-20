@@ -44,8 +44,8 @@ export default async function AdminUsersPage({
             Search registered users, inspect roles, and suspend or restore accounts ({count ?? 0} total).
           </p>
         </div>
-        <form method="GET" className="flex gap-2">
-          <Input name="q" defaultValue={q} placeholder="Search name or email..." className="w-64" />
+        <form method="GET" className="flex flex-wrap gap-2 w-full sm:w-auto">
+          <Input name="q" defaultValue={q} placeholder="Search name or email..." className="w-full sm:w-64" />
           <Button type="submit" size="sm">
             Search
           </Button>

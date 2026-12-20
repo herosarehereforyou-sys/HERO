@@ -133,6 +133,7 @@ export function VoluntaryDonationSettingsClient({
                   onChange={() => {
                     setAccepting(true);
                     setDonationStatus('appointment_required');
+                    setWalkInAllowed(false);
                     setAppointmentRequired(true);
                   }}
                   className="mt-0.5 accent-[#8B1E2B]"

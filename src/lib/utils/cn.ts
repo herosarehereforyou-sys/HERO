@@ -41,12 +41,47 @@ export function formatIndiaPhoneForWhatsapp(phone: string): string | null {
   return null;
 }
 
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
 export function futureIsoDate(daysAhead: number): string {
-  return new Date(Date.now() + daysAhead * 86400000).toISOString().slice(0, 10);
+  const d = new Date(Date.now() + daysAhead * 86400000);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
 export function futureIsoDateTime(hoursAhead: number): string {
-  return new Date(Date.now() + hoursAhead * 3600000).toISOString().slice(0, 16);
+  const d = new Date(Date.now() + hoursAhead * 3600000);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+export function toLocalDateTimeInput(dateString: string | null | undefined): string {
+  if (!dateString) return futureIsoDateTime(24);
+  const d = new Date(dateString);
+  if (Number.isNaN(d.getTime())) return futureIsoDateTime(24);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+export function localDateTimeToIso(localVal: string | null | undefined): string {
+  if (!localVal) return '';
+  const d = new Date(localVal);
+  if (Number.isNaN(d.getTime())) return localVal;
+  return d.toISOString();
+}
+
+export function sanitizeHttpUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function formatIndiaTelHref(phone: string): string {

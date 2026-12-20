@@ -85,6 +85,7 @@ export function RegisterFormClient({
 
     setLoading(true);
     try {
+      document.cookie = 'hero_auth_next=; path=/; max-age=0; SameSite=Lax';
       const supabase = createClient();
       const { data, error: signUpErr } = await supabase.auth.signUp({
         email: parsed.data.email,

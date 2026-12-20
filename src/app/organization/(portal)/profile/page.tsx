@@ -15,7 +15,7 @@ export default async function OrganizationProfilePage() {
       <div>
         <h1 className="font-editorial text-2xl font-bold text-[#1F1D1A]">Organization Profile</h1>
         <p className="text-sm text-[#59544E]">
-          Maintain accurate facility contact details, address, and map coordinates.
+          Maintain accurate facility contact details, license references, and full Meghalaya address.
         </p>
       </div>
       <OrgProfileEditorClient org={ctx.organization} locations={locations} />

@@ -71,13 +71,16 @@ export async function getPublicOrganization(orgId: string) {
   }
 }
 
-export async function listActiveOrgRequirements(filters: { district?: string; blood_group?: BloodGroup } = {}) {
+export async function listActiveOrgRequirements(
+  filters: { state?: string; district?: string; city?: string; blood_group?: BloodGroup } = {}
+) {
   try {
     const supabase = await createClient();
     const { data, error } = await supabase.rpc('list_public_org_requirements', {
-      p_state: 'Meghalaya',
+      p_state: filters.state || 'Meghalaya',
       p_district: filters.district || null,
       p_blood_group: filters.blood_group || null,
+      p_city: filters.city || null,
     });
 
     if (error) return [];

@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, Heart, Loader2, Pencil, Plus } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { DonationDisputeButton } from '@/components/donations/DonationDisputeButton';
+import { ReportButton } from '@/components/common/ReportButton';
 import {
   BLOOD_GROUPS,
   DONATION_VERIFICATION_LABELS,
@@ -18,7 +20,12 @@ import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { formatDateTime, futureIsoDateTime } from '@/lib/utils/cn';
+import {
+  formatDateTime,
+  futureIsoDateTime,
+  localDateTimeToIso,
+  toLocalDateTimeInput,
+} from '@/lib/utils/cn';
 
 interface RequestWithRelations {
   id: string;
@@ -103,10 +110,13 @@ export function MyRequestsManager({
   const [confirmUnits, setConfirmUnits] = useState('1');
   const [confirming, setConfirming] = useState(false);
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
-  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [editingReqId, setEditingReqId] = useState<string | null>(null);
   const [editHospitalName, setEditHospitalName] = useState('');
   const [editHospitalAddress, setEditHospitalAddress] = useState('');
+  const [editLandmark, setEditLandmark] = useState('');
+  const [editPostalCode, setEditPostalCode] = useState('');
+  const [editLoc, setEditLoc] = useState(defaultLocation);
   const [editUnits, setEditUnits] = useState('1');
   const [editUrgency, setEditUrgency] = useState<RequestUrgency>('urgent');
   const [editRequiredBy, setEditRequiredBy] = useState('');
@@ -134,7 +144,7 @@ export function MyRequestsManager({
           state: loc.state,
           district: loc.district,
           city: loc.city,
-          required_by: requiredBy,
+          required_by: localDateTimeToIso(requiredBy),
           urgency,
           contact_number: contactNumber,
           additional_info: additionalInfo,
@@ -169,13 +179,13 @@ export function MyRequestsManager({
       const supabase = createClient();
       const { error } = await supabase.from('blood_requests').update({ status }).eq('id', requestId);
       if (error) {
-        setActionMsg(error.message);
+        setActionMsg({ text: error.message, ok: false });
       } else {
-        setActionMsg(`Request marked as ${status}.`);
+        setActionMsg({ text: `Request marked as ${status}.`, ok: true });
         router.refresh();
       }
     } catch {
-      setActionMsg('Failed to update request status.');
+      setActionMsg({ text: 'Failed to update request status.', ok: false });
     } finally {
       setBusyRequestId(null);
     }
@@ -191,13 +201,16 @@ export function MyRequestsManager({
         .update({ status: 'accepted' })
         .eq('id', responseId);
       if (error) {
-        setActionMsg(error.message);
+        setActionMsg({ text: error.message, ok: false });
       } else {
-        setActionMsg('Donor offer accepted. Coordinate directly via phone or WhatsApp.');
+        setActionMsg({
+          text: 'Donor offer accepted. Coordinate directly via phone or WhatsApp.',
+          ok: true,
+        });
         router.refresh();
       }
     } catch {
-      setActionMsg('Failed to accept donor offer.');
+      setActionMsg({ text: 'Failed to accept donor offer.', ok: false });
     } finally {
       setBusyRequestId(null);
     }
@@ -207,9 +220,12 @@ export function MyRequestsManager({
     setEditingReqId(req.id);
     setEditHospitalName(req.hospital_name);
     setEditHospitalAddress(req.hospital_address);
+    setEditLandmark(req.landmark ?? '');
+    setEditPostalCode(req.postal_code ?? '');
+    setEditLoc({ state: req.state, district: req.district, city: req.city });
     setEditUnits(String(req.units_required));
     setEditUrgency(req.urgency);
-    setEditRequiredBy(req.required_by.slice(0, 16));
+    setEditRequiredBy(toLocalDateTimeInput(req.required_by));
     setEditPhone(req.contact_number);
     setEditAdditionalInfo(req.additional_info ?? '');
     setActionMsg(null);
@@ -227,11 +243,11 @@ export function MyRequestsManager({
           units_required: Number(editUnits),
           hospital_name: editHospitalName,
           hospital_address: editHospitalAddress,
-          landmark: req.landmark ?? '',
-          postal_code: req.postal_code ?? '',
-          district: req.district,
-          city: req.city,
-          required_by: editRequiredBy,
+          landmark: editLandmark,
+          postal_code: editPostalCode,
+          district: editLoc.district,
+          city: editLoc.city,
+          required_by: localDateTimeToIso(editRequiredBy),
           urgency: editUrgency,
           contact_number: editPhone,
           additional_info: editAdditionalInfo,
@@ -239,14 +255,14 @@ export function MyRequestsManager({
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setActionMsg(json.error || 'Could not update request.');
+        setActionMsg({ text: json.error || 'Could not update request.', ok: false });
       } else {
         setEditingReqId(null);
-        setActionMsg('Blood request updated.');
+        setActionMsg({ text: 'Blood request updated.', ok: true });
         router.refresh();
       }
     } catch {
-      setActionMsg('Network error updating request.');
+      setActionMsg({ text: 'Network error updating request.', ok: false });
     } finally {
       setEditSaving(false);
     }
@@ -271,14 +287,17 @@ export function MyRequestsManager({
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setActionMsg(json.error || 'Failed to confirm donation.');
+        setActionMsg({ text: json.error || 'Failed to confirm donation.', ok: false });
       } else {
-        setActionMsg('Donation confirmed and appreciation message sent to the donor.');
+        setActionMsg({
+          text: 'Donation confirmed and appreciation message sent to the donor.',
+          ok: true,
+        });
         setConfirmTarget(null);
         router.refresh();
       }
     } catch {
-      setActionMsg('Network error confirming donation.');
+      setActionMsg({ text: 'Network error confirming donation.', ok: false });
     } finally {
       setConfirming(false);
     }
@@ -302,8 +321,14 @@ export function MyRequestsManager({
       </div>
 
       {actionMsg && (
-        <div className="rounded-md border border-[#BBDAC7] bg-[#EAF4EE] p-3 text-sm text-[#1F6E4A]">
-          {actionMsg}
+        <div
+          className={`rounded-md border p-3 text-sm ${
+            actionMsg.ok
+              ? 'border-[#BBDAC7] bg-[#EAF4EE] text-[#1F6E4A]'
+              : 'border-[#E6C5BF] bg-[#FBEAE7] text-[#9E2A2B]'
+          }`}
+        >
+          {actionMsg.text}
         </div>
       )}
 
@@ -640,6 +665,35 @@ export function MyRequestsManager({
                         onChange={(e) => setEditHospitalAddress(e.target.value)}
                       />
                     </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[#59544E]">
+                          Landmark (Optional)
+                        </label>
+                        <Input
+                          value={editLandmark}
+                          onChange={(e) => setEditLandmark(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[#59544E]">
+                          Postal Code (Optional)
+                        </label>
+                        <Input
+                          value={editPostalCode}
+                          onChange={(e) => setEditPostalCode(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <LocationSelector
+                      locations={locations}
+                      stateValue={editLoc.state}
+                      districtValue={editLoc.district}
+                      cityValue={editLoc.city}
+                      onChange={setEditLoc}
+                      required
+                      idPrefix={`edit-req-${req.id}`}
+                    />
                     <div>
                       <label className="mb-1 block text-[11px] font-semibold text-[#59544E]">
                         Additional Info
@@ -668,14 +722,14 @@ export function MyRequestsManager({
 
                 <div className="border-t border-[#EFECE6] pt-3 space-y-3">
                   <p className="text-xs font-bold uppercase tracking-wider text-[#59544E]">
-                    Connected Donors ({req.responses.length})
+                    Connected Donors ({req.responses.filter((r) => r.status !== 'withdrawn').length})
                   </p>
                   {req.responses.length === 0 ? (
                     <p className="text-xs text-[#59544E]">
                       No donors have responded yet. Share your request or check public donors in{' '}
-                      <a href="/find-donors" className="text-[#8B1E2B] underline">
+                      <Link href="/find-donors" className="text-[#8B1E2B] underline">
                         Find Donors
-                      </a>
+                      </Link>
                       .
                     </p>
                   ) : (
@@ -686,9 +740,13 @@ export function MyRequestsManager({
                         );
                         const recipientAlreadyConfirmed =
                           existingDonation &&
-                          ['recipient_reported', 'both_confirmed'].includes(
-                            existingDonation.verification_status
-                          );
+                          [
+                            'recipient_reported',
+                            'both_confirmed',
+                            'organization_verified',
+                            'disputed',
+                            'admin_reviewed',
+                          ].includes(existingDonation.verification_status);
 
                         return (
                           <div
@@ -737,32 +795,43 @@ export function MyRequestsManager({
                               />
 
                               <div className="flex flex-wrap gap-2">
-                                {resp.status === 'interested' && !recipientAlreadyConfirmed && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="secondary"
-                                    disabled={busyRequestId === resp.id}
-                                    onClick={() => handleAcceptResponse(resp.id)}
-                                  >
-                                    Accept Offer
-                                  </Button>
-                                )}
-                                {!recipientAlreadyConfirmed && resp.status !== 'withdrawn' && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    onClick={() =>
-                                      setConfirmTarget({
-                                        requestId: req.id,
-                                        donorUserId: resp.donor_user_id,
-                                      })
-                                    }
-                                  >
-                                    <Heart className="h-3.5 w-3.5" />
-                                    I received blood from this donor
-                                  </Button>
-                                )}
+                                {resp.status === 'interested' &&
+                                  !recipientAlreadyConfirmed &&
+                                  ['active', 'partially_fulfilled'].includes(req.status) && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="secondary"
+                                      disabled={busyRequestId === resp.id}
+                                      onClick={() => handleAcceptResponse(resp.id)}
+                                    >
+                                      Accept Offer
+                                    </Button>
+                                  )}
+                                {!recipientAlreadyConfirmed &&
+                                  resp.status !== 'withdrawn' &&
+                                  (['active', 'partially_fulfilled'].includes(req.status) ||
+                                    (req.status === 'fulfilled' &&
+                                      existingDonation?.verification_status === 'donor_reported')) && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      onClick={() =>
+                                        setConfirmTarget({
+                                          requestId: req.id,
+                                          donorUserId: resp.donor_user_id,
+                                        })
+                                      }
+                                    >
+                                      <Heart className="h-3.5 w-3.5" />
+                                      I received blood from this donor
+                                    </Button>
+                                  )}
+                                <ReportButton
+                                  targetType="user"
+                                  targetId={resp.donor_user_id}
+                                  label="Report user"
+                                />
                               </div>
                             </div>
 

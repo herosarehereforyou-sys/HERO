@@ -46,12 +46,12 @@ export default async function AdminRequestsPage({
             Monitor active blood requests and remove or cancel suspicious listings ({count ?? 0} total).
           </p>
         </div>
-        <form method="GET" className="flex gap-2">
+        <form method="GET" className="flex flex-wrap gap-2 w-full sm:w-auto">
           <Input
             name="q"
             defaultValue={q}
             placeholder="Search hospital or city..."
-            className="w-64"
+            className="w-full sm:w-64"
           />
           <Button type="submit" size="sm">
             Filter

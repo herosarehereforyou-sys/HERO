@@ -745,6 +745,23 @@ export interface Database {
         Update: Record<string, never>;
         Relationships: [];
       };
+      rate_limit_buckets: {
+        Row: {
+          bucket_key: string;
+          window_start: string;
+          hit_count: number;
+        };
+        Insert: {
+          bucket_key: string;
+          window_start?: string;
+          hit_count?: number;
+        };
+        Update: {
+          window_start?: string;
+          hit_count?: number;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -959,6 +976,7 @@ export interface Database {
           p_state?: string | null;
           p_district?: string | null;
           p_blood_group?: string | null;
+          p_city?: string | null;
         };
         Returns: {
           id: string;
@@ -1028,7 +1046,7 @@ export interface Database {
           blood_group: BloodGroup;
           units: number;
           donation_date: string;
-          facility_name: string;
+          facility_name: string | null;
           verification_status: DonationVerificationStatus;
           thank_you_message: string | null;
           thank_you_sent_at: string | null;
@@ -1096,7 +1114,7 @@ export interface Database {
           blood_group: BloodGroup;
           units: number;
           donation_date: string;
-          facility_name: string;
+          facility_name: string | null;
           verification_status: DonationVerificationStatus;
           donor_display_name: string;
           camp_event_name: string | null;
@@ -1148,6 +1166,7 @@ export interface Database {
           p_notes?: string | null;
           p_resolved_status?: string | null;
           p_blood_group?: string | null;
+          p_appointment_id?: string | null;
         };
         Returns: string;
       };

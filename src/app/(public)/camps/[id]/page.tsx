@@ -40,6 +40,27 @@ export default async function CampDetailPage({
     regStatus = data?.status ?? null;
   }
 
+  const now = new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+  const pastDate = camp.event_date < todayIso;
+  const pastDeadline = Boolean(
+    camp.registration_deadline && new Date(camp.registration_deadline).getTime() <= now.getTime()
+  );
+  const slotsFull = Boolean(
+    camp.max_slots !== null && camp.registered_count >= camp.max_slots
+  );
+  const campOpen =
+    ['upcoming', 'ongoing'].includes(camp.status) && !pastDate && !pastDeadline && !slotsFull;
+  const closedReason = !['upcoming', 'ongoing'].includes(camp.status)
+    ? `This donation camp is ${camp.status} and is no longer accepting registrations.`
+    : pastDate
+    ? 'This donation camp date has passed.'
+    : pastDeadline
+    ? 'The registration deadline for this donation camp has passed.'
+    : slotsFull
+    ? 'All configured registration slots for this donation camp are full.'
+    : undefined;
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
       <Link
@@ -162,10 +183,16 @@ export default async function CampDetailPage({
             campId={camp.id}
             isAuthenticated={Boolean(ctx.user)}
             initialStatus={regStatus}
+            campOpen={campOpen}
+            closedReason={closedReason}
           />
 
           <div className="border-t border-[#EFECE6] pt-3">
-            <ReportButton targetType="camp" targetId={camp.id} />
+            <ReportButton
+              targetType="camp"
+              targetId={camp.id}
+              isAuthenticated={Boolean(ctx.user)}
+            />
           </div>
         </CardContent>
       </Card>
