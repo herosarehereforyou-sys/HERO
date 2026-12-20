@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { donationConfirmationSchema } from '@/lib/validation/schemas';
+import { donationConfirmationSchema, todayIstDateString } from '@/lib/validation/schemas';
 
 export async function POST(request: Request) {
   try {
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
       p_organization_id: d.organization_id ?? null,
       p_camp_id: d.camp_id ?? null,
       p_units: d.units ?? 1,
-      p_donation_date: d.donation_date ?? new Date().toISOString().slice(0, 10),
+      p_donation_date: d.donation_date ?? todayIstDateString(),
       p_thank_you_message: d.thank_you_message ?? null,
       p_notes: d.notes ?? null,
       p_resolved_status: d.resolved_status ?? null,

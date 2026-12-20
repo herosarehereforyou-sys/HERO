@@ -77,5 +77,7 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`);
+  const errResponse = NextResponse.redirect(`${origin}/login?error=auth_callback_failed`);
+  errResponse.cookies.delete('hero_auth_next');
+  return errResponse;
 }

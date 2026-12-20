@@ -49,7 +49,11 @@ interface OrganizationsBrowserProps {
   organizations: PublicOrgCard[];
 }
 
-export function OrganizationsBrowser({
+export function OrganizationsBrowser(props: OrganizationsBrowserProps) {
+  return <OrganizationsBrowserInner key={JSON.stringify(props.initialFilters)} {...props} />;
+}
+
+function OrganizationsBrowserInner({
   basePath,
   locations,
   initialFilters,

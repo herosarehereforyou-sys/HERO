@@ -46,7 +46,11 @@ interface CampsBrowserProps {
   camps: PublicCampCard[];
 }
 
-export function CampsBrowser({
+export function CampsBrowser(props: CampsBrowserProps) {
+  return <CampsBrowserInner key={JSON.stringify(props.initialFilters)} {...props} />;
+}
+
+function CampsBrowserInner({
   basePath,
   locations,
   initialFilters,

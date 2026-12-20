@@ -22,9 +22,10 @@ export function ForgotPasswordClient() {
       const supabase = createClient();
       document.cookie = `hero_auth_next=${encodeURIComponent('/reset-password')}; path=/; max-age=1800; SameSite=Lax`;
       const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth/callback?type=recovery`,
+        redirectTo: `${window.location.origin}/auth/callback`,
       });
       if (resetErr) {
+        document.cookie = 'hero_auth_next=; path=/; max-age=0; SameSite=Lax';
         setError(resetErr.message);
       } else {
         setSent(true);

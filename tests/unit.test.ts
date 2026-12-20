@@ -20,6 +20,8 @@ import { getOptionalSupabasePublicConfig } from '../src/lib/supabase/env.ts';
 import { checkRateLimit } from '../src/lib/utils/rate-limit.ts';
 import {
   buildContextualWhatsappUrl,
+  formatDate,
+  formatDateTime,
   formatIndiaPhoneForWhatsapp,
   formatIndiaTelHref,
   futureIsoDate,
@@ -417,4 +419,8 @@ test('sanitizeHttpUrl & organization schemas block javascript/data XSS URLs and 
     '/organization/register?tab=docs'
   );
   assert.equal(sanitizeNextPath('//evil.com/phish', '/dashboard'), '/dashboard');
+
+  // 2026-12-20T19:00:00Z is 2026-12-21 00:30 IST
+  assert.ok(formatDate('2026-12-20T19:00:00.000Z').includes('21 Dec 2026'));
+  assert.ok(formatDateTime('2026-12-20T19:00:00.000Z').includes('21 Dec 2026'));
 });

@@ -225,7 +225,7 @@ export function OrgDonorsRecordsClient({
         });
       } else if (list.length === 1) {
         setDonorUserId(list[0].user_id);
-        if (list[0].blood_group) setWalkInBloodGroup(list[0].blood_group);
+        setWalkInBloodGroup(list[0].blood_group ?? '');
         setMsg({ text: `Selected ${list[0].display_name} for verified recording.`, ok: true });
       }
     } catch {
@@ -426,7 +426,7 @@ export function OrgDonorsRecordsClient({
                         type="button"
                         onClick={() => {
                           setDonorUserId(cand.user_id);
-                          if (cand.blood_group) setWalkInBloodGroup(cand.blood_group);
+                          setWalkInBloodGroup(cand.blood_group ?? '');
                         }}
                         className={`rounded-md border px-2.5 py-1.5 text-left text-xs transition ${
                           selected

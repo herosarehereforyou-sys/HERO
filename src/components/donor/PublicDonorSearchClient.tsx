@@ -40,7 +40,11 @@ interface PublicDonorSearchClientProps {
   schemaError: string | null;
 }
 
-export function PublicDonorSearchClient({
+export function PublicDonorSearchClient(props: PublicDonorSearchClientProps) {
+  return <PublicDonorSearchInner key={JSON.stringify(props.initialFilters)} {...props} />;
+}
+
+function PublicDonorSearchInner({
   locations,
   initialFilters,
   donors,

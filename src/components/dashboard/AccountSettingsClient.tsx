@@ -32,7 +32,6 @@ export function AccountSettingsClient({ email }: { email: string }) {
         json.message ??
           'Your HERO account has been permanently deleted, public listings removed, and you have been signed out.'
       );
-      router.refresh();
     } catch {
       setMessage('Network error deleting account.');
       setDeleting(false);
@@ -49,12 +48,16 @@ export function AccountSettingsClient({ email }: { email: string }) {
         </CardHeader>
         <CardContent className="space-y-4 text-sm text-[#3D3934]">
           <p>{completedMsg}</p>
-          <Link
-            href="/"
-            className="inline-flex rounded-md bg-[#8B1E2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#701621]"
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              router.push('/');
+              router.refresh();
+            }}
           >
             Return to HERO Home
-          </Link>
+          </Button>
         </CardContent>
       </Card>
     );

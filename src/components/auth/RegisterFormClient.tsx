@@ -99,10 +99,7 @@ export function RegisterFormClient({
         email: parsed.data.email,
         password: parsed.data.password,
         options: {
-          emailRedirectTo:
-            safeNextPath !== '/dashboard'
-              ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNextPath)}`
-              : `${window.location.origin}/auth/callback`,
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
           data: {
             full_name: parsed.data.full_name,
             display_name: parsed.data.display_name,
@@ -122,6 +119,7 @@ export function RegisterFormClient({
       });
 
       if (signUpErr) {
+        document.cookie = 'hero_auth_next=; path=/; max-age=0; SameSite=Lax';
         if (signUpErr.message.toLowerCase().includes('already registered')) {
           setExistingAccountHint(true);
           setError(
@@ -136,6 +134,7 @@ export function RegisterFormClient({
 
       // Supabase returns identities: [] when signing up with an email that already belongs to an existing account
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        document.cookie = 'hero_auth_next=; path=/; max-age=0; SameSite=Lax';
         setExistingAccountHint(true);
         setError(
           'This email is already associated with an existing HERO account (such as Google Sign-In). Please use "Continue with Google" above or Sign in with your existing credentials.'
@@ -145,6 +144,7 @@ export function RegisterFormClient({
       }
 
       if (data.session && data.user) {
+        document.cookie = 'hero_auth_next=; path=/; max-age=0; SameSite=Lax';
         const nowIso = new Date().toISOString();
         const { error: profileUpsertErr } = await supabase.from('profiles').upsert({
           id: data.user.id,

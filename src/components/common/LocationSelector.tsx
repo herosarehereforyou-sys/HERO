@@ -84,10 +84,17 @@ export function LocationSelector({
           value={districtValue}
           onChange={(e) => {
             const nextDistrict = e.target.value;
+            const cityBelongsToNextDistrict = locations.some(
+              (l) =>
+                l.state === fixedState &&
+                l.district === nextDistrict &&
+                l.city.toLowerCase() === cityValue.trim().toLowerCase()
+            );
             onChange({
               state: fixedState,
               district: nextDistrict,
-              city: allowAllCities ? '' : cityValue,
+              city:
+                !nextDistrict || allowAllCities || !cityBelongsToNextDistrict ? '' : cityValue,
             });
           }}
         >

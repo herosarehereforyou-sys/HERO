@@ -43,7 +43,11 @@ interface BloodRequestsBrowserProps {
   requests: PublicBloodRequestCard[];
 }
 
-export function BloodRequestsBrowser({
+export function BloodRequestsBrowser(props: BloodRequestsBrowserProps) {
+  return <BloodRequestsBrowserInner key={JSON.stringify(props.initialFilters)} {...props} />;
+}
+
+function BloodRequestsBrowserInner({
   basePath,
   locations,
   initialFilters,
