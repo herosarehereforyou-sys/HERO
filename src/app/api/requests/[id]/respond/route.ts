@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { requestResponseSchema } from '@/lib/validation/schemas';
 
@@ -8,6 +9,9 @@ export async function POST(
 ) {
   try {
     const { id: requestId } = await context.params;
+    if (!z.string().uuid().safeParse(requestId).success) {
+      return NextResponse.json({ error: 'Invalid blood request ID' }, { status: 400 });
+    }
     const supabase = await createClient();
     const {
       data: { user },
@@ -15,6 +19,19 @@ export async function POST(
 
     if (!user) {
       return NextResponse.json({ error: 'Please sign in to express interest' }, { status: 401 });
+    }
+
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('account_status')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (!profile || profile.account_status !== 'active') {
+      return NextResponse.json(
+        { error: 'An active HERO account is required to respond to blood requests.' },
+        { status: 403 }
+      );
     }
 
     const body = await request.json();
@@ -41,15 +58,23 @@ export async function POST(
     }
 
     if (existing && existing.status === 'withdrawn') {
-      const { error } = await supabase
+      const { data: updatedResp, error } = await supabase
         .from('request_responses')
         .update({
           status: 'interested',
           message: parsed.data.message || null,
           share_contact_consent: parsed.data.share_contact_consent,
         })
-        .eq('id', existing.id);
+        .eq('id', existing.id)
+        .select('id')
+        .maybeSingle();
       if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+      if (!updatedResp) {
+        return NextResponse.json(
+          { error: 'Could not re-submit response (request may be closed or account suspended).' },
+          { status: 403 }
+        );
+      }
     } else {
       const { error } = await supabase.from('request_responses').insert({
         request_id: requestId,

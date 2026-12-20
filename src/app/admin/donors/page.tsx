@@ -73,18 +73,24 @@ export default async function AdminDonorsPage({
       <div className="space-y-3">
         {(donors ?? []).map((d) => {
           const isSuspended = statusMap.get(d.user_id) === 'suspended';
+          const hasPublicCard =
+            !isSuspended && d.public_listing_consent && d.availability !== 'hidden';
           return (
           <Card key={d.id}>
             <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="brand">{d.blood_group}</Badge>
-                  <Link
-                    href={`/donors/${d.id}`}
-                    className="text-sm font-bold text-[#1F1D1A] hover:text-[#8B1E2B]"
-                  >
-                    {d.display_name}
-                  </Link>
+                  {hasPublicCard ? (
+                    <Link
+                      href={`/donors/${d.id}`}
+                      className="text-sm font-bold text-[#1F1D1A] hover:text-[#8B1E2B]"
+                    >
+                      {d.display_name}
+                    </Link>
+                  ) : (
+                    <span className="text-sm font-bold text-[#1F1D1A]">{d.display_name}</span>
+                  )}
                   <Badge variant={d.availability === 'available' ? 'success' : 'warning'}>
                     {DONOR_AVAILABILITY_LABELS[d.availability]}
                   </Badge>
@@ -98,12 +104,16 @@ export default async function AdminDonorsPage({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <Link
-                  href={`/donors/${d.id}`}
-                  className="text-xs font-semibold text-[#8B1E2B] hover:underline"
-                >
-                  Public Card →
-                </Link>
+                {hasPublicCard ? (
+                  <Link
+                    href={`/donors/${d.id}`}
+                    className="text-xs font-semibold text-[#8B1E2B] hover:underline"
+                  >
+                    Public Card →
+                  </Link>
+                ) : (
+                  <span className="text-xs text-[#78726B]">Private / Hidden</span>
+                )}
                 {isSuspended ? (
                   <AdminActionButton
                     label="Restore User"

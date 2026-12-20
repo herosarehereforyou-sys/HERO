@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Flag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
@@ -19,6 +20,8 @@ export function ReportButton({
   label = 'Report concern',
   isAuthenticated,
 }: ReportButtonProps) {
+  const pathname = usePathname();
+  const loginHref = pathname ? `/login?next=${encodeURIComponent(pathname)}` : '/login';
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
@@ -69,7 +72,7 @@ export function ReportButton({
         (isAuthenticated === false ? (
           <div className="mt-2 space-y-2 rounded-md border border-[#E3DDD4] bg-[#FAF8F5] p-3 text-xs text-[#4A453F]">
             <p>Please sign in to submit a safety or accuracy report for admin review.</p>
-            <Link href="/login" className="inline-block font-semibold text-[#8B1E2B] underline">
+            <Link href={loginHref} className="inline-block font-semibold text-[#8B1E2B] underline">
               Sign in →
             </Link>
           </div>

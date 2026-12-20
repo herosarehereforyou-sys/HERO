@@ -23,6 +23,19 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('account_status')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (!profile || profile.account_status !== 'active') {
+      return NextResponse.json(
+        { error: 'An active HERO account is required to look up donors.' },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const parsed = lookupQuerySchema.safeParse({
       organization_id: searchParams.get('organization_id') ?? '',

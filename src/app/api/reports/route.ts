@@ -14,6 +14,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Please sign in to submit a report' }, { status: 401 });
     }
 
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('account_status')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (!profile || profile.account_status !== 'active') {
+      return NextResponse.json(
+        { error: 'An active HERO account is required to submit a report.' },
+        { status: 403 }
+      );
+    }
+
     const { data: dbAllowed, error: rateErr } = await supabase.rpc('consume_rate_limit', {
       p_key: `report:${user.id}`,
       p_limit: 10,
